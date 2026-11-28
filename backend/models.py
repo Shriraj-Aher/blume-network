@@ -67,6 +67,7 @@ class ProfileRequest(BaseModel):
 
     url: Optional[str] = None
     raw_text: Optional[str] = None
+    mutual_connections: list[str] = Field(default_factory=list)
     role: PersonRole = PersonRole.FOUNDER
     gemini_api_key: Optional[str] = None
 

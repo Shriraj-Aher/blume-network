@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -74,6 +77,7 @@ async def extract_linkedin_profile(req: ProfileRequest):
         raw_text=raw_text or None,
         role=req.role,
         gemini_api_key=req.gemini_api_key,
+        mutual_connections=req.mutual_connections,
     )
 
     return ExtractResponse(**result)

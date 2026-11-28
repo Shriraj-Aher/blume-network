@@ -59,7 +59,7 @@
 
       <span class="topbar__divider"></span>
 
-      <button class="btn btn--ghost btn--sm" id="btnAiKey" title="Configure free Gemini API key">AI Key</button>
+      <button class="btn btn--ghost btn--sm" id="btnBookmarklet" title="1-click LinkedIn bookmarklet">Bookmarklet</button>
       <button class="btn btn--ghost btn--sm" id="btnTour" title="Replay walkthrough tour">? Tour</button>
       <button class="btn btn--ghost btn--sm" id="btnExportJson" title="Export diligence data as JSON">JSON</button>
       <button class="btn btn--ghost btn--sm" id="btnExportPng" title="Export graph screenshot as PNG">PNG</button>
@@ -228,24 +228,20 @@
   </div>
 </div>
 
-<!-- ====== Modal: Free Google Gemini API Key ====== -->
-<div class="modal-backdrop" id="aiModal">
+<!-- ====== Modal: 1-Click LinkedIn Bookmarklet ====== -->
+<div class="modal-backdrop" id="bookmarkletModal">
   <div class="modal">
-    <div class="modal__title">Google Gemini API Key (Optional)</div>
+    <div class="modal__title">1-Click LinkedIn Bookmarklet</div>
     <div class="modal__description">
-      Powers smart extraction and institution normalization using Google's free Gemini tier. Stored only in your browser's local storage.
+      Drag the button below to your browser's bookmarks bar. When you're on any founder's LinkedIn profile, click it to send their clean Experience, Education, and Mutual Connections straight into Blume Network.
     </div>
-    <input
-      class="text-input"
-      id="inputGeminiKey"
-      type="password"
-      placeholder="AIza..."
-      autocomplete="off"
-      spellcheck="false"
-    />
+    <div style="padding: 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); text-align: center; margin-bottom: 12px;">
+      <a id="bookmarkletLink" href="#" class="btn btn--primary btn--lg" style="text-decoration: none;" onclick="event.preventDefault(); alert('Drag this button to your bookmarks bar!');">
+        Send to Blume Network
+      </a>
+    </div>
     <div class="modal__footer">
-      <button class="btn btn--ghost" id="btnCloseAiModal">Cancel</button>
-      <button class="btn btn--primary" id="btnSaveAiKey">Save key</button>
+      <button class="btn btn--ghost" id="btnCloseBookmarklet">Close</button>
     </div>
   </div>
 </div>

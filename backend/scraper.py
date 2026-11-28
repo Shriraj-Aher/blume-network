@@ -575,7 +575,10 @@ def _parse_pasted_text_heuristic(raw_text: str, url_hint: str = "") -> Optional[
 
 
 def build_graph_from_profile(
-    profile: dict, profile_url: str, role: PersonRole
+    profile: dict,
+    profile_url: str,
+    role: PersonRole,
+    mutual_connections: Optional[list[str]] = None,
 ) -> Graph:
     """Convert extracted profile data into a Graph of Person, Company, and School nodes."""
     nodes: dict[str, Node] = {}
@@ -657,6 +660,29 @@ def build_graph_from_profile(
             )
         )
 
+    # Mutual Connections (from bookmarklet)
+    for conn_name in (mutual_connections or []):
+        clean_conn = (conn_name or "").strip()
+        if not clean_conn:
+            continue
+        conn_id = f"contact_{re.sub(r'[^a-z0-9]', '', clean_conn.lower())}"
+        if conn_id not in nodes and conn_id != person_id:
+            nodes[conn_id] = Node(
+                id=conn_id,
+                label=clean_conn,
+                type=EntityType.PERSON,
+                role=PersonRole.CONTACT,
+                metadata={"headline": "Mutual LinkedIn Connection"},
+            )
+        if conn_id != person_id:
+            edges.append(
+                Edge(
+                    source=person_id,
+                    target=conn_id,
+                    label="Mutual connection",
+                )
+            )
+
     return Graph(nodes=list(nodes.values()), edges=edges)
 
 
@@ -670,6 +696,7 @@ async def extract_profile(
     raw_text: Optional[str],
     role: PersonRole,
     gemini_api_key: Optional[str] = None,
+    mutual_connections: Optional[list[str]] = None,
 ) -> dict:
     """
     Orchestrates profile extraction:
@@ -686,7 +713,7 @@ async def extract_profile(
         slug = clean_url.rstrip("/").split("/")[-1].split("?")[0].lower()
         if slug in _SAMPLE_PROFILES:
             profile = _SAMPLE_PROFILES[slug]
-            graph = build_graph_from_profile(profile, clean_url, role)
+            graph = build_graph_from_profile(profile, clean_url, role, mutual_connections)
             return {
                 "status": "ok",
                 "source": "demo",
@@ -718,7 +745,7 @@ async def extract_profile(
                 ),
             }
 
-        graph = build_graph_from_profile(profile, clean_url, role)
+        graph = build_graph_from_profile(profile, clean_url, role, mutual_connections)
         return {
             "status": "ok",
             "source": source,
@@ -732,7 +759,7 @@ async def extract_profile(
     if clean_url:
         profile, source = await _scrape_public_url(clean_url, effective_key)
         if profile:
-            graph = build_graph_from_profile(profile, clean_url, role)
+            graph = build_graph_from_profile(profile, clean_url, role, mutual_connections)
             return {
                 "status": "ok",
                 "source": source,

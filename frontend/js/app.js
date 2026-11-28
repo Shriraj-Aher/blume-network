@@ -40,7 +40,7 @@
   const btnExportPng     = document.getElementById("btnExportPng");
   const btnExportJson    = document.getElementById("btnExportJson");
   const btnTour          = document.getElementById("btnTour");
-  const btnAiKey         = document.getElementById("btnAiKey");
+  const btnBookmarklet   = document.getElementById("btnBookmarklet");
 
   // Add Profile Modal
   const modal            = document.getElementById("modal");
@@ -54,11 +54,10 @@
   const btnCancel        = document.getElementById("btnCancel");
   const btnSubmit        = document.getElementById("btnSubmit");
 
-  // AI Key Modal
-  const aiModal          = document.getElementById("aiModal");
-  const inputGeminiKey   = document.getElementById("inputGeminiKey");
-  const btnCloseAiModal  = document.getElementById("btnCloseAiModal");
-  const btnSaveAiKey     = document.getElementById("btnSaveAiKey");
+  // Bookmarklet Modal
+  const bookmarkletModal    = document.getElementById("bookmarkletModal");
+  const bookmarkletLink     = document.getElementById("bookmarkletLink");
+  const btnCloseBookmarklet = document.getElementById("btnCloseBookmarklet");
 
   // Tour
   const tourOverlay      = document.getElementById("tourOverlay");
@@ -260,15 +259,15 @@
   }
 
   // ---- Backend API call ----
-  async function extractSingleProfile({ url, rawText, role }) {
+  async function extractSingleProfile({ url, rawText, role, mutualConnections }) {
     const resp = await fetch("/api/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: url || null,
         raw_text: rawText || null,
+        mutual_connections: mutualConnections || [],
         role,
-        gemini_api_key: getGeminiKey() || null,
       }),
     });
 
@@ -679,26 +678,39 @@
     }
   }
 
-  // ---- AI Key Modal ----
-  btnAiKey.addEventListener("click", () => {
-    inputGeminiKey.value = getGeminiKey();
-    aiModal.classList.add("open");
-    setTimeout(() => inputGeminiKey.focus(), 140);
+  // ---- Bookmarklet Modal ----
+  function buildBookmarkletHref() {
+    const appOrigin = window.location.origin;
+    const code = `(function(){
+      if(!location.hostname.includes('linkedin.com')){alert('Open a LinkedIn profile page first.');return;}
+      var h1=document.querySelector('h1');
+      var name=h1?h1.innerText.trim():document.title.split('|')[0].trim();
+      var expEl=document.getElementById('experience');
+      var eduEl=document.getElementById('education');
+      var exp=expEl&&expEl.closest('section')?expEl.closest('section').innerText:'';
+      var edu=eduEl&&eduEl.closest('section')?eduEl.closest('section').innerText:'';
+      var text=name+'\\n\\nExperience\\n'+exp+'\\n\\nEducation\\n'+edu;
+      var mutuals=[];
+      document.querySelectorAll('a[href*="/in/"]').forEach(function(a){
+        var t=a.innerText.trim();
+        if(t&&t.length>2&&t.length<45&&t!==name&&!t.includes('View')&&mutuals.length<12&&mutuals.indexOf(t)===-1){
+          if(a.closest('[class*="mutual"]')||a.closest('[data-view-name*="mutual"]')){mutuals.push(t);}
+        }
+      });
+      var payload={url:location.href.split('?')[0],raw_text:text.slice(0,12000),mutual_connections:mutuals};
+      window.open('${appOrigin}/?import='+encodeURIComponent(JSON.stringify(payload)),'_blank');
+    })();`;
+    return "javascript:" + encodeURIComponent(code.replace(/\s+/g, " "));
+  }
+
+  btnBookmarklet.addEventListener("click", () => {
+    bookmarkletLink.href = buildBookmarkletHref();
+    bookmarkletModal.classList.add("open");
   });
 
-  btnCloseAiModal.addEventListener("click", () => aiModal.classList.remove("open"));
-  aiModal.addEventListener("click", (e) => {
-    if (e.target === aiModal) aiModal.classList.remove("open");
-  });
-
-  btnSaveAiKey.addEventListener("click", () => {
-    const val = inputGeminiKey.value.trim();
-    if (val) {
-      localStorage.setItem(AI_KEY_STORAGE, val);
-    } else {
-      localStorage.removeItem(AI_KEY_STORAGE);
-    }
-    aiModal.classList.remove("open");
+  btnCloseBookmarklet.addEventListener("click", () => bookmarkletModal.classList.remove("open"));
+  bookmarkletModal.addEventListener("click", (e) => {
+    if (e.target === bookmarkletModal) bookmarkletModal.classList.remove("open");
   });
 
   // ---- Toolbar Controls ----
@@ -768,7 +780,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeModal();
-      aiModal.classList.remove("open");
+      bookmarkletModal.classList.remove("open");
       endTour();
     }
   });
@@ -889,6 +901,30 @@
   // ---- Boot ----
   loadState();
   refreshUI();
+
+  // Handle 1-click bookmarklet import (?import=...)
+  (async function handleBookmarkletImport() {
+    const params = new URLSearchParams(window.location.search);
+    const rawImport = params.get("import");
+    if (!rawImport) return;
+    window.history.replaceState({}, "", window.location.pathname);
+
+    try {
+      const payload = JSON.parse(rawImport);
+      const role = state.profiles.length === 0 ? "lp" : "founder";
+      const res = await extractSingleProfile({
+        url: payload.url,
+        rawText: payload.raw_text,
+        mutualConnections: payload.mutual_connections || [],
+        role,
+      });
+      if (res.status === "ok") {
+        mergeIntoState(res);
+        activeTab = computeOverlaps().length > 0 ? "overlaps" : "details";
+        refreshUI();
+      }
+    } catch {}
+  })();
 
   if (!localStorage.getItem(TOUR_DONE_KEY)) {
     setTimeout(startTour, 350);
