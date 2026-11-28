@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blume Network - LP Diligence Graph</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ====== Minimal Notion-style Topbar ====== -->
+  <header class="topbar">
+    <div class="topbar__left">
+      <div class="topbar__brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="5" cy="6" r="2.2"/>
+          <circle cx="19" cy="6" r="2.2"/>
+          <circle cx="12" cy="18" r="2.2"/>
+          <line x1="6.5" y1="7.7" x2="10.8" y2="16"/>
+          <line x1="17.5" y1="7.7" x2="13.2" y2="16"/>
+        </svg>
+        Blume Network
+      </div>
+      <span class="topbar__badge">LP Diligence</span>
+    </div>
+
+    <div class="topbar__actions" id="toolbarControls">
+      <div class="search-box" id="tourSearchTarget">
+        <svg class="search-box__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input class="search-box__input" id="searchInput" type="text"
+               placeholder="Search nodes..." autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="filter-toggles" id="filterToggles">
+        <button class="filter-btn active" data-type="person" title="Toggle people">
+          <span class="filter-btn__dot" style="background: var(--node-founder);"></span>
+          People
+        </button>
+        <button class="filter-btn active" data-type="company" title="Toggle companies">
+          <span class="filter-btn__dot" style="background: var(--node-company);"></span>
+          Companies
+        </button>
+        <button class="filter-btn active" data-type="school" title="Toggle schools">
+          <span class="filter-btn__dot" style="background: var(--node-school);"></span>
+          Schools
+        </button>
+      </div>
+
+      <span class="topbar__divider"></span>
+
+      <button class="btn btn--ghost btn--sm" id="btnAiKey" title="Configure free Gemini API key">AI Key</button>
+      <button class="btn btn--ghost btn--sm" id="btnTour" title="Replay walkthrough tour">? Tour</button>
+      <button class="btn btn--ghost btn--sm" id="btnExportJson" title="Export diligence data as JSON">JSON</button>
+      <button class="btn btn--ghost btn--sm" id="btnExportPng" title="Export graph screenshot as PNG">PNG</button>
+      <button class="btn btn--ghost btn--sm" id="btnClear" title="Reset diligence graph">Clear</button>
+      <button class="btn btn--primary btn--sm" id="btnAdd">+ Add profile</button>
+    </div>
+  </header>
+
+  <!-- ====== Split Workspace ====== -->
+  <div class="workspace">
+
+    <!-- Graph Canvas + Empty Launchpad -->
+    <main class="graph-container" id="graphContainer">
+
+      <!-- Notion-style Empty Launchpad -->
+      <div class="empty-state" id="emptyState">
+        <div class="launchpad" id="tourLaunchpadTarget">
+          <div class="launchpad__eyebrow">Blume LP Warm-Intro &amp; Diligence Tool</div>
+          <h1 class="launchpad__title">Map shared paths to any founder</h1>
+          <p class="launchpad__subtitle">
+            Paste your LinkedIn profile and a founder's profile to visualize overlapping schools, colleges, and companies in seconds.
+          </p>
+
+          <div class="launchpad__card">
+            <div class="field-group">
+              <div class="field-label">
+                <span>Your Profile (LP)</span>
+                <span class="role-pill role-pill--lp">LP</span>
+              </div>
+              <input
+                class="text-input"
+                id="lpUrlInput"
+                type="url"
+                placeholder="https://linkedin.com/in/your-profile"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+
+            <div class="field-group">
+              <div class="field-label">
+                <span>Founder to Evaluate</span>
+                <span class="role-pill role-pill--founder">Founder</span>
+              </div>
+              <input
+                class="text-input"
+                id="founderUrlInput"
+                type="url"
+                placeholder="https://linkedin.com/in/founder-profile"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+
+            <div class="launchpad__error" id="launchpadError"></div>
+
+            <div class="launchpad__actions">
+              <button class="btn btn--outline btn--lg" id="btnLoadSample">
+                Load sample LP vs Founder
+              </button>
+              <button class="btn btn--primary btn--lg" id="btnCompare">
+                <span class="spinner" id="launchpadSpinner"></span>
+                Build diligence graph
+              </button>
+            </div>
+          </div>
+
+          <div class="notion-callout">
+            <span>Tip:</span>
+            <div>
+              <strong>How overlaps work:</strong> When both profiles share a school or company, that node lights up with a red ring. Click it to inspect exact tenure and date overlaps.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- D3 Graph Canvas -->
+      <svg id="graphSvg"></svg>
+
+      <!-- Hover Tooltip -->
+      <div class="graph-tooltip" id="tooltip"></div>
+
+      <!-- Legend -->
+      <div class="legend" id="legend" style="display: none;">
+        <div class="legend__item">
+          <span class="legend__dot" style="background: var(--node-lp);"></span> LP
+        </div>
+        <div class="legend__item">
+          <span class="legend__dot" style="background: var(--node-founder);"></span> Founder
+        </div>
+        <div class="legend__item">
+          <span class="legend__dot" style="background: var(--node-contact);"></span> Contact
+        </div>
+        <div class="legend__item">
+          <span class="legend__dot" style="background: var(--node-company);"></span> Company
+        </div>
+        <div class="legend__item">
+          <span class="legend__dot" style="background: var(--node-school);"></span> School
+        </div>
+        <div class="legend__item">
+          <span class="legend__ring"></span> Overlap
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Compact Diligence Summary & Overlap Tab Sidebar -->
+    <aside class="sidebar hidden" id="sidebar">
+      <div class="sidebar__tabs">
+        <button class="sidebar__tab active" id="tabOverlaps" data-tab="overlaps">
+          Overlaps (0)
+        </button>
+        <button class="sidebar__tab" id="tabDetails" data-tab="details">
+          Node &amp; Timeline
+        </button>
+      </div>
+      <div class="sidebar__content" id="sidebarContent"></div>
+    </aside>
+
+  </div>
+</div>
+
+<!-- ====== Modal: Add Another Profile / Fallback Text Paste ====== -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <div class="modal__title" id="modalTitle">Add Profile to Diligence Graph</div>
+    <div class="modal__description" id="modalDesc">
+      Choose whether this profile belongs to an LP, a Founder under review, or another contact.
+    </div>
+
+    <div class="role-selector" id="roleSelector">
+      <button type="button" class="role-option" data-role="lp">LP (Yourself)</button>
+      <button type="button" class="role-option active" data-role="founder">Founder</button>
+      <button type="button" class="role-option" data-role="contact">Other Contact</button>
+    </div>
+
+    <input
+      class="text-input"
+      id="inputUrl"
+      type="url"
+      placeholder="https://linkedin.com/in/username"
+      autocomplete="off"
+      spellcheck="false"
+    />
+
+    <div class="paste-fallback" id="pasteFallback">
+      <div class="paste-fallback__hint" id="pasteFallbackHint">
+        LinkedIn blocked direct scraping for this profile. Open the profile in your browser, select all &amp; copy (Cmd+A, Cmd+C), and paste the text below so AI can extract their schools and companies.
+      </div>
+      <textarea
+        class="text-area"
+        id="inputRawText"
+        placeholder="Paste copied LinkedIn profile text here (Experience & Education)..."
+      ></textarea>
+    </div>
+
+    <div class="modal__error" id="modalError"></div>
+
+    <div class="modal__footer">
+      <button class="btn btn--ghost" id="btnCancel">Cancel</button>
+      <button class="btn btn--primary" id="btnSubmit">
+        <span class="spinner" id="spinner"></span>
+        Add to graph
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Modal: Free Google Gemini API Key ====== -->
+<div class="modal-backdrop" id="aiModal">
+  <div class="modal">
+    <div class="modal__title">Google Gemini API Key (Optional)</div>
+    <div class="modal__description">
+      Powers smart extraction and institution normalization using Google's free Gemini tier. Stored only in your browser's local storage.
+    </div>
+    <input
+      class="text-input"
+      id="inputGeminiKey"
+      type="password"
+      placeholder="AIza..."
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <div class="modal__footer">
+      <button class="btn btn--ghost" id="btnCloseAiModal">Cancel</button>
+      <button class="btn btn--primary" id="btnSaveAiKey">Save key</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Interactive Spotlight Tour Overlay ====== -->
+<div class="tour-overlay" id="tourOverlay">
+  <div class="tour-spotlight" id="tourSpotlight"></div>
+  <div class="tour-popover" id="tourPopover">
+    <div class="tour-popover__step" id="tourStepLabel">Step 1 of 4</div>
+    <div class="tour-popover__title" id="tourTitle">Title</div>
+    <div class="tour-popover__body" id="tourBody">Description</div>
+    <div class="tour-popover__footer">
+      <button class="btn btn--ghost btn--sm" id="tourSkip">Skip tour</button>
+      <div class="tour-popover__nav">
+        <button class="btn btn--outline btn--sm" id="tourPrev">Back</button>
+        <button class="btn btn--primary btn--sm" id="tourNext">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="/js/graph.js"></script>
+<script src="/js/app.js"></script>
+
+</body>
+</html>
