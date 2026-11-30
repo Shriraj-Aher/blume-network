@@ -388,7 +388,7 @@ async def _extract_with_gemini(
 
     trimmed = raw_content[:24000]
     user_input = f"Profile URL hint: {url_hint}\n\nProfile content:\n{trimmed}"
-    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    models = ["gemini-3.8-flash", "gemini-3.0-flash", "gemini-2.5-flash"]
     payload = {
         "contents": [
             {
@@ -469,7 +469,7 @@ async def _extract_with_gemini_search(
             f"{_GEMINI_SCHEMA_TEXT}"
         )
 
-    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    models = ["gemini-3.8-flash", "gemini-3.0-flash", "gemini-2.5-flash"]
     payload = {
         "contents": [{"parts": [{"text": search_prompt}]}],
         "tools": [{"google_search": {}}],
