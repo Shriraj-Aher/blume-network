@@ -1,20 +1,22 @@
 """
 LinkedIn profile extraction for Blume LP Diligence Network.
 
-Extraction pipeline:
+Extraction pipeline ("In One Go"):
   1. Built-in sample LP / Founder / Co-Founder profiles for instant onboarding.
-  2. Direct public LinkedIn URL fetch (JSON-LD + visible text extraction).
-  3. Google Gemini free-tier API extraction & entity normalization (when
-     GEMINI_API_KEY is configured via env or request).
-  4. Section-aware heuristic parser when the user pastes LinkedIn profile text
-     directly (fallback when LinkedIn blocks automated requests).
-
-Only Education (schools/colleges) and Work Experience (companies) are extracted.
+  2. Raw pasted text -> Gemini AI (or heuristic fallback).
+  3. Direct public LinkedIn URL fetch (JSON-LD + visible text extraction).
+  4. Gemini + Google Search Grounding: searches Google's live public index for
+     a LinkedIn URL or "Founder Name, Company" when LinkedIn blocks direct HTTP
+     requests, extracting Education, Work Experience, and public Co-Founders.
+  5. LinkedIn Connections.csv parser so LPs can match founder companies against
+     their entire 1st-degree network locally.
 """
 
 from __future__ import annotations
 
+import csv
 import datetime
+import io
 import json
 import logging
 import os
@@ -24,7 +26,7 @@ from typing import Optional
 import httpx
 from bs4 import BeautifulSoup
 
-from models import Edge, EntityType, Graph, Node, PersonRole
+from models import CSVConnection, Edge, EntityType, Graph, Node, PersonRole
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +85,71 @@ _SAMPLE_PROFILES: dict[str, dict] = {
                 "company": "Blume Ventures",
                 "title": "LP & Venture Advisor",
                 "start_year": 2021,
+                "end_year": None,
+                "is_current": True,
+            },
+        ],
+    },
+    "devika-rao-lp": {
+        "name": "Devika Rao",
+        "headline": "Blume LP | FinTech Operator & Angel Investor",
+        "education": [
+            {
+                "school": "BITS Pilani",
+                "degree": "B.E., Electronics",
+                "start_year": 2010,
+                "end_year": 2014,
+                "is_current": False,
+            },
+            {
+                "school": "IIM Ahmedabad",
+                "degree": "MBA",
+                "start_year": 2015,
+                "end_year": 2017,
+                "is_current": False,
+            },
+        ],
+        "experiences": [
+            {
+                "company": "Razorpay",
+                "title": "VP, Strategy & Partnerships",
+                "start_year": 2019,
+                "end_year": 2023,
+                "is_current": False,
+            },
+            {
+                "company": "Blume Ventures",
+                "title": "Limited Partner",
+                "start_year": 2023,
+                "end_year": None,
+                "is_current": True,
+            },
+        ],
+    },
+    "arjun-nair-lp": {
+        "name": "Arjun Nair",
+        "headline": "Blume Venture Partner | SaaS & Infra",
+        "education": [
+            {
+                "school": "IIT Delhi",
+                "degree": "B.Tech, Computer Science",
+                "start_year": 2008,
+                "end_year": 2012,
+                "is_current": False,
+            },
+        ],
+        "experiences": [
+            {
+                "company": "Google",
+                "title": "Staff Software Engineer",
+                "start_year": 2013,
+                "end_year": 2018,
+                "is_current": False,
+            },
+            {
+                "company": "Blume Ventures",
+                "title": "Venture Partner",
+                "start_year": 2018,
                 "end_year": None,
                 "is_current": True,
             },
@@ -186,7 +253,6 @@ _SCHOOL_ALIASES = {
     "stanfordgraduateschoolofbusiness": "stanforduniversity",
     "stanfordgsb": "stanforduniversity",
     "stanford": "stanforduniversity",
-    "birlaInstituteoftechnologyandsciencepilani": "bitspilani",
     "birlainstituteoftechnologyandsciencepilani": "bitspilani",
     "indianinstituteofmanagementahmedabad": "iimahmedabad",
     "iima": "iimahmedabad",
@@ -214,7 +280,7 @@ _COMPANY_SUFFIXES = (
 )
 
 
-def _normalize_entity_id(name: str, entity_type: EntityType) -> str:
+def normalize_entity_id(name: str, entity_type: EntityType) -> str:
     """Create a deterministic normalized ID so shared schools/companies merge."""
     cleaned = name.strip().lower()
     if entity_type == EntityType.COMPANY:
@@ -257,17 +323,30 @@ def _extract_years_from_text(text: str) -> tuple[Optional[int], Optional[int], b
     return None, None, is_current
 
 
+def _extract_json_block(text: str) -> Optional[dict]:
+    """Extract a JSON object from raw model output (handles markdown fences)."""
+    if not text:
+        return None
+    fenced = re.search(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", text)
+    candidate = fenced.group(1) if fenced else None
+    if not candidate:
+        raw_match = re.search(r"\{[\s\S]*\}", text)
+        candidate = raw_match.group(0) if raw_match else None
+    if not candidate:
+        return None
+    try:
+        parsed = json.loads(candidate)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
 # ---------------------------------------------------------------------------
-# Google Gemini free-tier API extraction
+# Google Gemini API (Text Parsing + Google Search Grounding)
 # ---------------------------------------------------------------------------
 
-_GEMINI_PROMPT = """
-Extract structured LinkedIn profile information from the input below.
-Focus ONLY on the person's identity, Education (schools/colleges/universities), and Work Experience (companies).
-Do NOT include skills or locations.
-Normalize obvious institutional variations (e.g. "IITB" or "Indian Institute of Technology, Bombay" -> "IIT Bombay"; "Stanford GSB" -> "Stanford University"; strip "Pvt Ltd" or "Inc" from company names).
-
-Return strictly valid JSON matching this schema:
+_GEMINI_SCHEMA_TEXT = """
+Return ONLY a JSON object matching this exact schema (no commentary outside JSON):
 {
   "name": "Full Name",
   "headline": "Short headline or current role",
@@ -288,28 +367,33 @@ Return strictly valid JSON matching this schema:
       "end_year": 2022,
       "is_current": false
     }
-  ]
+  ],
+  "notable_connections": ["Optional Co-Founder or known colleague name if publicly listed"]
 }
-If a year is unknown, set it to null. If currently working/studying there, set "is_current": true and "end_year": null.
+Rules:
+- Focus ONLY on Education (schools/colleges/universities), Work Experience (companies), and notable public co-founders.
+- Do NOT include skills or locations.
+- Normalize obvious institutional variations ("IITB" or "Indian Institute of Technology, Bombay" -> "IIT Bombay"; "Stanford GSB" -> "Stanford University"; strip "Pvt Ltd" or "Inc" from company names).
+- If a year is unknown, set it to null. If currently working/studying there, set "is_current": true and "end_year": null.
+- Never invent roles or schools not supported by the input or search results.
 """
 
 
 async def _extract_with_gemini(
     raw_content: str, api_key: str, url_hint: str = ""
-) -> Optional[dict]:
-    """Call Google Gemini API (free tier) to parse profile HTML or pasted text."""
+) -> tuple[Optional[dict], Optional[str]]:
+    """Call Google Gemini API to parse profile HTML or pasted text. Returns (data, error_msg)."""
     if not api_key or not raw_content.strip():
-        return None
+        return None, None
 
     trimmed = raw_content[:24000]
     user_input = f"Profile URL hint: {url_hint}\n\nProfile content:\n{trimmed}"
-
     models = ["gemini-2.5-flash", "gemini-2.0-flash"]
     payload = {
         "contents": [
             {
                 "parts": [
-                    {"text": _GEMINI_PROMPT},
+                    {"text": f"Extract structured LinkedIn profile information.\n{_GEMINI_SCHEMA_TEXT}"},
                     {"text": user_input},
                 ]
             }
@@ -320,21 +404,22 @@ async def _extract_with_gemini(
         },
     }
 
+    last_error = None
     async with httpx.AsyncClient(timeout=25.0) as client:
         for model in models:
             endpoint = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{model}:generateContent?key={api_key}"
+                f"{model}:generateContent"
             )
             try:
-                resp = await client.post(endpoint, json=payload)
+                resp = await client.post(
+                    endpoint,
+                    headers={"x-goog-api-key": api_key},
+                    json=payload,
+                )
                 if resp.status_code != 200:
-                    logger.warning(
-                        "Gemini model %s returned %s: %s",
-                        model,
-                        resp.status_code,
-                        resp.text[:200],
-                    )
+                    last_error = f"Gemini {resp.status_code}: {resp.text[:180]}"
+                    logger.warning("Gemini model %s returned %s", model, resp.status_code)
                     continue
                 data = resp.json()
                 text = (
@@ -343,16 +428,100 @@ async def _extract_with_gemini(
                     .get("parts", [{}])[0]
                     .get("text", "")
                 )
-                parsed = json.loads(text)
-                if isinstance(parsed, dict) and (
-                    parsed.get("education") or parsed.get("experiences")
-                ):
-                    return parsed
+                parsed = _extract_json_block(text)
+                if parsed and (parsed.get("education") or parsed.get("experiences")):
+                    return parsed, None
             except Exception as exc:
+                last_error = str(exc)
                 logger.warning("Gemini extraction failed on %s: %s", model, exc)
                 continue
 
-    return None
+    return None, last_error
+
+
+async def _extract_with_gemini_search(
+    url_or_query: str, api_key: str
+) -> tuple[Optional[dict], Optional[str]]:
+    """
+    Use Gemini with Google Search Grounding to find a founder's public
+    career, education, and co-founders from Google's index when LinkedIn
+    blocks direct scraping.
+    """
+    if not api_key or not url_or_query.strip():
+        return None, None
+
+    # Build a clean search query hint from LinkedIn slug or free-text query
+    search_target = url_or_query.strip()
+    if "linkedin.com/in/" in search_target.lower():
+        slug = search_target.rstrip("/").split("/")[-1].split("?")[0]
+        readable = slug.replace("-", " ")
+        search_prompt = (
+            f"Find the public background, education (schools/colleges), work history (companies, titles, years), "
+            f"and co-founders for the person with LinkedIn profile {search_target} (name likely around '{readable}'). "
+            f"Search LinkedIn public pages, Crunchbase, company bios, and press articles.\n\n"
+            f"{_GEMINI_SCHEMA_TEXT}"
+        )
+    else:
+        search_prompt = (
+            f"Find the public background, LinkedIn profile URL if available, education (schools/colleges), "
+            f"work history (companies, titles, years), and co-founders for startup founder / investor: '{search_target}'. "
+            f"Search LinkedIn public snippets, Crunchbase, company websites, and press.\n\n"
+            f"{_GEMINI_SCHEMA_TEXT}"
+        )
+
+    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    payload = {
+        "contents": [{"parts": [{"text": search_prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.1},
+    }
+
+    last_error = None
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for model in models:
+            endpoint = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model}:generateContent"
+            )
+            try:
+                resp = await client.post(
+                    endpoint,
+                    headers={"x-goog-api-key": api_key},
+                    json=payload,
+                )
+                if resp.status_code != 200:
+                    last_error = f"Gemini Search {resp.status_code}: {resp.text[:180]}"
+                    logger.warning("Gemini Search %s returned %s", model, resp.status_code)
+                    continue
+
+                data = resp.json()
+                candidate = data.get("candidates", [{}])[0]
+                text = (
+                    candidate.get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                )
+                parsed = _extract_json_block(text)
+                if parsed and (parsed.get("education") or parsed.get("experiences")):
+                    # Attach grounding citation links for LP verification
+                    grounding = candidate.get("groundingMetadata", {})
+                    chunks = grounding.get("groundingChunks", [])
+                    sources = []
+                    for ch in chunks[:5]:
+                        web = ch.get("web", {})
+                        if web.get("uri"):
+                            sources.append(
+                                {"title": web.get("title", web["uri"]), "url": web["uri"]}
+                            )
+                    if sources:
+                        parsed["sources"] = sources
+                    return parsed, None
+            except Exception as exc:
+                last_error = str(exc)
+                logger.warning("Gemini Search failed on %s: %s", model, exc)
+                continue
+
+    return None, last_error
 
 
 # ---------------------------------------------------------------------------
@@ -426,51 +595,47 @@ def _parse_jsonld_person(data: dict) -> dict:
 
 async def _scrape_public_url(
     url: str, gemini_key: Optional[str]
-) -> tuple[Optional[dict], str]:
-    """
-    Attempt to scrape a public LinkedIn URL.
-    Returns (profile_dict_or_None, source_tag).
-    """
+) -> tuple[Optional[dict], str, Optional[str]]:
+    """Attempt to scrape a public LinkedIn URL. Returns (profile, source, ai_error)."""
+    ai_err = None
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=12.0) as client:
             resp = await client.get(url, headers=_HEADERS)
 
         if _is_authwall(resp.status_code, resp.text, str(resp.url)):
             logger.info("LinkedIn authwall/block (%s) for %s", resp.status_code, url)
-            return None, "blocked"
+            return None, "blocked", None
 
         soup = BeautifulSoup(resp.text, "lxml")
 
-        # 1. If Gemini key is available, pass clean page text to Gemini for rich extraction
         if gemini_key:
             visible_text = soup.get_text("\n", strip=True)
             if len(visible_text) > 250 and "join linkedin" not in visible_text[:400].lower():
-                ai_profile = await _extract_with_gemini(visible_text, gemini_key, url)
+                ai_profile, ai_err = await _extract_with_gemini(visible_text, gemini_key, url)
                 if ai_profile:
-                    return ai_profile, "ai_scraped"
+                    return ai_profile, "ai_scraped", None
 
-        # 2. Fallback to embedded JSON-LD Person schema
         for script in soup.find_all("script", type="application/ld+json"):
             try:
                 data = json.loads(script.string or "")
                 if isinstance(data, dict) and data.get("@type") == "Person":
                     parsed = _parse_jsonld_person(data)
                     if parsed["education"] or parsed["experiences"]:
-                        return parsed, "scraped"
+                        return parsed, "scraped", ai_err
                 elif isinstance(data, dict) and isinstance(data.get("@graph"), list):
                     for node in data["@graph"]:
                         if isinstance(node, dict) and node.get("@type") == "Person":
                             parsed = _parse_jsonld_person(node)
                             if parsed["education"] or parsed["experiences"]:
-                                return parsed, "scraped"
+                                return parsed, "scraped", ai_err
             except (json.JSONDecodeError, KeyError, TypeError):
                 continue
 
-        return None, "blocked"
+        return None, "blocked", ai_err
 
     except Exception as exc:
         logger.warning("Public fetch error for %s: %s", url, exc)
-        return None, "blocked"
+        return None, "blocked", ai_err
 
 
 # ---------------------------------------------------------------------------
@@ -481,7 +646,7 @@ async def _scrape_public_url(
 def _parse_pasted_text_heuristic(raw_text: str, url_hint: str = "") -> Optional[dict]:
     """
     Lightweight fallback parser when the user pastes LinkedIn profile text
-    and no GEMINI_API_KEY is configured.
+    and Gemini API is unavailable.
     """
     lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
     if not lines:
@@ -508,7 +673,6 @@ def _parse_pasted_text_heuristic(raw_text: str, url_hint: str = "") -> Optional[
         if sec == "experience":
             title = buf[0]
             company = buf[1] if len(buf) > 1 else buf[0]
-            # Strip LinkedIn "Full-time", "Internship" suffixes
             company = company.split("·")[0].strip()
             experiences.append(
                 {
@@ -544,7 +708,14 @@ def _parse_pasted_text_heuristic(raw_text: str, url_hint: str = "") -> Optional[
             buffer = []
             section = "education"
             continue
-        if lower in ("skills", "licenses & certifications", "honors & awards", "recommendations", "interests", "activity"):
+        if lower in (
+            "skills",
+            "licenses & certifications",
+            "honors & awards",
+            "recommendations",
+            "interests",
+            "activity",
+        ):
             flush_block(section, buffer)
             buffer = []
             section = None
@@ -570,7 +741,59 @@ def _parse_pasted_text_heuristic(raw_text: str, url_hint: str = "") -> Optional[
 
 
 # ---------------------------------------------------------------------------
-# Graph builder
+# LinkedIn Connections.csv Parser
+# ---------------------------------------------------------------------------
+
+
+def parse_connections_csv(csv_text: str) -> list[CSVConnection]:
+    """
+    Parse LinkedIn's official Connections.csv export.
+    LinkedIn CSV exports typically have 2-3 header notes lines before the
+    'First Name,Last Name,...' column header row.
+    """
+    lines = csv_text.splitlines()
+    header_idx = None
+    for idx, line in enumerate(lines[:15]):
+        lower = line.lower()
+        if "first name" in lower and ("company" in lower or "last name" in lower):
+            header_idx = idx
+            break
+
+    if header_idx is None:
+        return []
+
+    trimmed_csv = "\n".join(lines[header_idx:])
+    reader = csv.DictReader(io.StringIO(trimmed_csv))
+
+    connections: list[CSVConnection] = []
+    for row in reader:
+        first = (row.get("First Name") or "").strip()
+        last = (row.get("Last Name") or "").strip()
+        company = (row.get("Company") or "").strip()
+        position = (row.get("Position") or "").strip()
+        connected_on = (row.get("Connected On") or "").strip()
+        url = (row.get("URL") or "").strip() or None
+
+        full_name = f"{first} {last}".strip()
+        if not full_name or not company:
+            continue
+
+        connections.append(
+            CSVConnection(
+                name=full_name,
+                company=company,
+                company_id=normalize_entity_id(company, EntityType.COMPANY),
+                position=position,
+                connected_on=connected_on,
+                url=url,
+            )
+        )
+
+    return connections
+
+
+# ---------------------------------------------------------------------------
+# Graph builder & sample base network
 # ---------------------------------------------------------------------------
 
 
@@ -586,10 +809,14 @@ def build_graph_from_profile(
 
     person_name = profile.get("name") or "Unknown Profile"
     person_id = f"{role.value}_{re.sub(r'[^a-z0-9]', '', person_name.lower())}"
-    if profile_url:
+    if profile_url and "linkedin.com/in/" in profile_url.lower():
         slug = profile_url.rstrip("/").split("/")[-1].split("?")[0]
         if slug:
             person_id = f"{role.value}_{re.sub(r'[^a-z0-9]', '', slug.lower())}"
+
+    metadata = {"headline": profile.get("headline", "")}
+    if profile.get("sources"):
+        metadata["sources"] = profile["sources"]
 
     nodes[person_id] = Node(
         id=person_id,
@@ -597,7 +824,7 @@ def build_graph_from_profile(
         type=EntityType.PERSON,
         role=role,
         url=profile_url or None,
-        metadata={"headline": profile.get("headline", "")},
+        metadata=metadata,
     )
 
     # Companies (Work Experience)
@@ -605,7 +832,7 @@ def build_graph_from_profile(
         company_name = (exp.get("company") or "").strip()
         if not company_name:
             continue
-        cid = _normalize_entity_id(company_name, EntityType.COMPANY)
+        cid = normalize_entity_id(company_name, EntityType.COMPANY)
         if cid not in nodes:
             nodes[cid] = Node(
                 id=cid,
@@ -635,7 +862,7 @@ def build_graph_from_profile(
         school_name = (edu.get("school") or "").strip()
         if not school_name:
             continue
-        sid = _normalize_entity_id(school_name, EntityType.SCHOOL)
+        sid = normalize_entity_id(school_name, EntityType.SCHOOL)
         if sid not in nodes:
             nodes[sid] = Node(
                 id=sid,
@@ -660,8 +887,11 @@ def build_graph_from_profile(
             )
         )
 
-    # Mutual Connections (from bookmarklet)
-    for conn_name in (mutual_connections or []):
+    # Mutual / Notable Connections (from bookmarklet or public grounding)
+    combined_conns = list(mutual_connections or []) + list(
+        profile.get("notable_connections") or []
+    )
+    for conn_name in combined_conns:
         clean_conn = (conn_name or "").strip()
         if not clean_conn:
             continue
@@ -672,18 +902,38 @@ def build_graph_from_profile(
                 label=clean_conn,
                 type=EntityType.PERSON,
                 role=PersonRole.CONTACT,
-                metadata={"headline": "Mutual LinkedIn Connection"},
+                metadata={"headline": "Public Co-Founder / Mutual Contact"},
             )
         if conn_id != person_id:
             edges.append(
                 Edge(
                     source=person_id,
                     target=conn_id,
-                    label="Mutual connection",
+                    label="Connected / Co-Founder",
                 )
             )
 
     return Graph(nodes=list(nodes.values()), edges=edges)
+
+
+def get_sample_base_network() -> list[dict]:
+    """Return the pre-seeded Blume Sample LP network (3 LPs/Venture Partners)."""
+    lp_slugs = ["ananya-mehta-lp", "devika-rao-lp", "arjun-nair-lp"]
+    items = []
+    for slug in lp_slugs:
+        profile = _SAMPLE_PROFILES[slug]
+        url = f"https://www.linkedin.com/in/{slug}"
+        graph = build_graph_from_profile(profile, url, PersonRole.LP)
+        items.append(
+            {
+                "profile_name": profile["name"],
+                "profile_url": url,
+                "role": PersonRole.LP,
+                "source": "demo",
+                "graph": graph,
+            }
+        )
+    return items
 
 
 # ---------------------------------------------------------------------------
@@ -693,6 +943,7 @@ def build_graph_from_profile(
 
 async def extract_profile(
     url: Optional[str],
+    query: Optional[str],
     raw_text: Optional[str],
     role: PersonRole,
     gemini_api_key: Optional[str] = None,
@@ -703,22 +954,25 @@ async def extract_profile(
       1. Sample demo profiles (instant)
       2. Raw pasted text -> Gemini AI (or heuristic fallback)
       3. Public URL fetch -> Gemini AI / JSON-LD
-      4. Returns blocked_need_text if LinkedIn blocks access
+      4. Gemini + Google Search Grounding (for blocked URLs or Name + Company queries)
+      5. Returns blocked_need_text with clear diagnostic if unavailable
     """
-    clean_url = (url or "").strip()
+    clean_input = (url or query or "").strip()
+    is_url = "linkedin.com/in/" in clean_input.lower()
     effective_key = (gemini_api_key or os.getenv("GEMINI_API_KEY") or "").strip() or None
+    ai_errors: list[str] = []
 
     # 1. Built-in sample demo profiles
-    if clean_url:
-        slug = clean_url.rstrip("/").split("/")[-1].split("?")[0].lower()
+    if is_url:
+        slug = clean_input.rstrip("/").split("/")[-1].split("?")[0].lower()
         if slug in _SAMPLE_PROFILES:
             profile = _SAMPLE_PROFILES[slug]
-            graph = build_graph_from_profile(profile, clean_url, role, mutual_connections)
+            graph = build_graph_from_profile(profile, clean_input, role, mutual_connections)
             return {
                 "status": "ok",
                 "source": "demo",
                 "profile_name": profile["name"],
-                "profile_url": clean_url,
+                "profile_url": clean_input,
                 "role": role,
                 "graph": graph,
             }
@@ -728,52 +982,92 @@ async def extract_profile(
         profile = None
         source = ""
         if effective_key:
-            profile = await _extract_with_gemini(raw_text, effective_key, clean_url)
+            profile, err = await _extract_with_gemini(raw_text, effective_key, clean_input)
             if profile:
                 source = "ai_text"
+            elif err:
+                ai_errors.append(err)
 
         if not profile:
-            profile = _parse_pasted_text_heuristic(raw_text, clean_url)
+            profile = _parse_pasted_text_heuristic(raw_text, clean_input)
             source = "text_heuristic"
 
         if not profile:
             return {
                 "status": "blocked_need_text",
+                "ai_warning": ai_errors[0] if ai_errors else None,
                 "message": (
                     "Could not detect Experience or Education sections in the pasted text. "
-                    "Try copying the full LinkedIn profile page (including Experience and Education headings)."
+                    "Copy the Experience and Education sections or check GEMINI_API_KEY configuration."
                 ),
             }
 
-        graph = build_graph_from_profile(profile, clean_url, role, mutual_connections)
+        graph = build_graph_from_profile(profile, clean_input if is_url else "", role, mutual_connections)
         return {
             "status": "ok",
             "source": source,
+            "ai_warning": ai_errors[0] if ai_errors else None,
             "profile_name": profile.get("name", "Profile"),
-            "profile_url": clean_url,
+            "profile_url": clean_input if is_url else "",
             "role": role,
             "graph": graph,
         }
 
-    # 3. Live URL scraping + Gemini AI
-    if clean_url:
-        profile, source = await _scrape_public_url(clean_url, effective_key)
+    # 3. Live URL scraping + Gemini AI (if URL provided)
+    if is_url:
+        profile, source, err = await _scrape_public_url(clean_input, effective_key)
+        if err:
+            ai_errors.append(err)
         if profile:
-            graph = build_graph_from_profile(profile, clean_url, role, mutual_connections)
+            graph = build_graph_from_profile(profile, clean_input, role, mutual_connections)
             return {
                 "status": "ok",
                 "source": source,
+                "ai_warning": ai_errors[0] if ai_errors else None,
                 "profile_name": profile.get("name", "Profile"),
-                "profile_url": clean_url,
+                "profile_url": clean_input,
                 "role": role,
                 "graph": graph,
             }
 
+    # 4. Gemini + Google Search Grounding (works for blocked URLs AND "Name, Company" queries)
+    if clean_input and effective_key:
+        profile, err = await _extract_with_gemini_search(clean_input, effective_key)
+        if err:
+            ai_errors.append(err)
+        if profile:
+            graph = build_graph_from_profile(
+                profile, clean_input if is_url else "", role, mutual_connections
+            )
+            return {
+                "status": "ok",
+                "source": "gemini_search",
+                "profile_name": profile.get("name", "Profile"),
+                "profile_url": clean_input if is_url else "",
+                "role": role,
+                "graph": graph,
+            }
+
+    ai_warning = ai_errors[0] if ai_errors else None
+    if ai_warning and ("401" in ai_warning or "UNAUTHENTICATED" in ai_warning):
+        msg = (
+            "LinkedIn blocked direct access and Gemini AI returned 401 Unauthorized for the configured GEMINI_API_KEY "
+            "(check Google Cloud Console API restrictions or generate a valid AIza... key). "
+            "You can still paste the founder's Experience & Education text below."
+        )
+    elif not effective_key:
+        msg = (
+            "LinkedIn blocked direct access and no GEMINI_API_KEY is active for Google Search Grounding. "
+            "Paste the founder's profile text below to extract their schools and companies."
+        )
+    else:
+        msg = (
+            "Could not retrieve full career & school details automatically for this query. "
+            "Paste the founder's LinkedIn Experience & Education text below."
+        )
+
     return {
         "status": "blocked_need_text",
-        "message": (
-            "LinkedIn blocked automated access for this profile's full history. "
-            "Open the profile in your browser, select all & copy (Cmd+A, Cmd+C), "
-            "and paste the text below so AI can extract their schools and companies."
-        ),
+        "ai_warning": ai_warning,
+        "message": msg,
     }

@@ -442,6 +442,38 @@ html, body {
   color: var(--text-primary);
 }
 
+.notion-callout code {
+  font-size: 12px;
+  background: rgba(55, 53, 47, 0.08);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.base-network-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.base-network-bar__status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.base-network-bar__links {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
 /* -- Compact Diligence Sidebar -------------------------------------------- */
 
 .sidebar {

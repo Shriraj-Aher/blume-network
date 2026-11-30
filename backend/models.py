@@ -2,7 +2,7 @@
 Data models for the Blume LP Diligence Network Visualizer.
 
 The graph contains three entity types:
-  - person  : an LP, Founder, or additional contact
+  - person  : an LP, Founder, or Contact (warm-intro bridge)
   - company : a workplace from Experience
   - school  : a school, college, or university from Education
 
@@ -63,9 +63,10 @@ class Graph(BaseModel):
 
 
 class ProfileRequest(BaseModel):
-    """Payload sent when adding an LP, Founder, or Contact profile."""
+    """Payload sent when looking up a Founder, LP, or Contact profile."""
 
     url: Optional[str] = None
+    query: Optional[str] = None
     raw_text: Optional[str] = None
     mutual_connections: list[str] = Field(default_factory=list)
     role: PersonRole = PersonRole.FOUNDER
@@ -77,8 +78,34 @@ class ExtractResponse(BaseModel):
 
     status: str  # "ok" | "blocked_need_text"
     message: Optional[str] = None
-    source: str = ""  # "scraped" | "ai_scraped" | "ai_text" | "text_heuristic" | "demo"
+    source: str = ""  # "gemini_search" | "ai_scraped" | "ai_text" | "text_heuristic" | "demo"
+    ai_warning: Optional[str] = None
     profile_name: Optional[str] = None
     profile_url: Optional[str] = None
     role: Optional[PersonRole] = None
     graph: Optional[Graph] = None
+
+
+class CSVImportRequest(BaseModel):
+    """Payload containing raw LinkedIn Connections.csv text."""
+
+    csv_text: str
+
+
+class CSVConnection(BaseModel):
+    """A single contact parsed from LinkedIn Connections.csv."""
+
+    name: str
+    company: str
+    company_id: str
+    position: str = ""
+    connected_on: str = ""
+    url: Optional[str] = None
+
+
+class CSVImportResponse(BaseModel):
+    """Normalized connections index returned after parsing Connections.csv."""
+
+    total_connections: int
+    companies_indexed: int
+    connections: list[CSVConnection] = Field(default_factory=list)

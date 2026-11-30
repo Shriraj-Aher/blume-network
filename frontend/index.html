@@ -59,6 +59,8 @@
 
       <span class="topbar__divider"></span>
 
+      <input type="file" id="csvFileInput" accept=".csv" style="display: none;" />
+      <button class="btn btn--ghost btn--sm" id="btnUploadCsv" title="Upload LinkedIn Connections.csv">Import CSV</button>
       <button class="btn btn--ghost btn--sm" id="btnBookmarklet" title="1-click LinkedIn bookmarklet">Bookmarklet</button>
       <button class="btn btn--ghost btn--sm" id="btnTour" title="Replay walkthrough tour">? Tour</button>
       <button class="btn btn--ghost btn--sm" id="btnExportJson" title="Export diligence data as JSON">JSON</button>
@@ -74,55 +76,50 @@
     <!-- Graph Canvas + Empty Launchpad -->
     <main class="graph-container" id="graphContainer">
 
-      <!-- Notion-style Empty Launchpad -->
+      <!-- Notion-style 1-Go Empty Launchpad -->
       <div class="empty-state" id="emptyState">
         <div class="launchpad" id="tourLaunchpadTarget">
           <div class="launchpad__eyebrow">Blume LP Warm-Intro &amp; Diligence Tool</div>
-          <h1 class="launchpad__title">Map shared paths to any founder</h1>
+          <h1 class="launchpad__title">Find founder paths in one go</h1>
           <p class="launchpad__subtitle">
-            Paste your LinkedIn profile and a founder's profile to visualize overlapping schools, colleges, and companies in seconds.
+            Paste a founder's LinkedIn URL or enter their Name + Company. Their schools and companies are matched automatically against your LP / Blume base network.
           </p>
 
           <div class="launchpad__card">
             <div class="field-group">
               <div class="field-label">
-                <span>Your Profile (LP)</span>
-                <span class="role-pill role-pill--lp">LP</span>
+                <span>Founder LinkedIn URL or Name + Company</span>
+                <span class="role-pill role-pill--founder">Founder</span>
               </div>
               <input
                 class="text-input"
-                id="lpUrlInput"
-                type="url"
-                placeholder="https://linkedin.com/in/your-profile"
+                id="founderQueryInput"
+                type="text"
+                placeholder="https://linkedin.com/in/username or &quot;Rohan Kapoor, FinStack&quot;"
                 autocomplete="off"
                 spellcheck="false"
               />
             </div>
 
-            <div class="field-group">
-              <div class="field-label">
-                <span>Founder to Evaluate</span>
-                <span class="role-pill role-pill--founder">Founder</span>
+            <div class="base-network-bar">
+              <span class="base-network-bar__status" id="baseNetworkStatus">
+                Base network: none loaded (optional)
+              </span>
+              <div class="base-network-bar__links">
+                <button type="button" class="btn btn--ghost btn--sm" id="btnLaunchpadCsv">Upload Connections.csv</button>
+                <button type="button" class="btn btn--ghost btn--sm" id="btnLaunchpadLp">+ Add LP profile</button>
               </div>
-              <input
-                class="text-input"
-                id="founderUrlInput"
-                type="url"
-                placeholder="https://linkedin.com/in/founder-profile"
-                autocomplete="off"
-                spellcheck="false"
-              />
             </div>
 
             <div class="launchpad__error" id="launchpadError"></div>
 
             <div class="launchpad__actions">
               <button class="btn btn--outline btn--lg" id="btnLoadSample">
-                Load sample LP vs Founder
+                Load Blume sample network + founder
               </button>
-              <button class="btn btn--primary btn--lg" id="btnCompare">
+              <button class="btn btn--primary btn--lg" id="btnAnalyzeFounder">
                 <span class="spinner" id="launchpadSpinner"></span>
-                Build diligence graph
+                Analyze founder
               </button>
             </div>
           </div>
@@ -130,7 +127,7 @@
           <div class="notion-callout">
             <span>Tip:</span>
             <div>
-              <strong>How overlaps work:</strong> When both profiles share a school or company, that node lights up with a red ring. Click it to inspect exact tenure and date overlaps.
+              <strong>Best way to unlock warm intros:</strong> Upload your LinkedIn <code>Connections.csv</code> once, or load the Blume sample base network—then every founder lookup instantly highlights overlapping companies, schools, and contacts.
             </div>
           </div>
         </div>
@@ -182,12 +179,12 @@
   </div>
 </div>
 
-<!-- ====== Modal: Add Another Profile / Fallback Text Paste ====== -->
+<!-- ====== Modal: Add Profile / Fallback Text Paste ====== -->
 <div class="modal-backdrop" id="modal">
   <div class="modal">
     <div class="modal__title" id="modalTitle">Add Profile to Diligence Graph</div>
     <div class="modal__description" id="modalDesc">
-      Choose whether this profile belongs to an LP, a Founder under review, or another contact.
+      Paste a LinkedIn URL or enter Name + Company (e.g. "Priya Nair, Razorpay").
     </div>
 
     <div class="role-selector" id="roleSelector">
@@ -199,20 +196,20 @@
     <input
       class="text-input"
       id="inputUrl"
-      type="url"
-      placeholder="https://linkedin.com/in/username"
+      type="text"
+      placeholder="https://linkedin.com/in/username or &quot;Name, Company&quot;"
       autocomplete="off"
       spellcheck="false"
     />
 
     <div class="paste-fallback" id="pasteFallback">
       <div class="paste-fallback__hint" id="pasteFallbackHint">
-        LinkedIn blocked direct scraping for this profile. Open the profile in your browser, select all &amp; copy (Cmd+A, Cmd+C), and paste the text below so AI can extract their schools and companies.
+        Could not retrieve full career history automatically. Open the profile in LinkedIn, copy the Experience &amp; Education sections, and paste below.
       </div>
       <textarea
         class="text-area"
         id="inputRawText"
-        placeholder="Paste copied LinkedIn profile text here (Experience & Education)..."
+        placeholder="Paste LinkedIn Experience & Education text here..."
       ></textarea>
     </div>
 
@@ -233,7 +230,7 @@
   <div class="modal">
     <div class="modal__title">1-Click LinkedIn Bookmarklet</div>
     <div class="modal__description">
-      Drag the button below to your browser's bookmarks bar. When you're on any founder's LinkedIn profile, click it to send their clean Experience, Education, and Mutual Connections straight into Blume Network.
+      Drag the button below to your browser's bookmarks bar. When viewing a founder's LinkedIn profile, click it to send their Experience, Education, and Mutual Connections to Blume Network. (Note: some browsers restrict bookmarklets via LinkedIn CSP; if blocked, use <strong>Import CSV</strong> or Name + Company lookup.)
     </div>
     <div style="padding: 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); text-align: center; margin-bottom: 12px;">
       <a id="bookmarkletLink" href="#" class="btn btn--primary btn--lg" style="text-decoration: none;" onclick="event.preventDefault(); alert('Drag this button to your bookmarks bar!');">
