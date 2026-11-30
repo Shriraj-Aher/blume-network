@@ -31,7 +31,12 @@ from models import (
     ExtractResponse,
     ProfileRequest,
 )
-from scraper import extract_profile, get_sample_base_network, parse_connections_csv
+from scraper import (
+    extract_profile,
+    get_blume_directory,
+    get_sample_base_network,
+    parse_connections_csv,
+)
 
 load_dotenv()
 
@@ -60,6 +65,12 @@ async def health():
         "groq_configured": bool(os.getenv("GROQ_API_KEY")),
         "openrouter_configured": bool(os.getenv("OPENROUTER_API_KEY")),
     }
+
+
+@app.get("/api/blume-directory")
+async def blume_directory():
+    """Return real Blume Ventures Partners directory as the base diligence graph."""
+    return {"profiles": get_blume_directory()}
 
 
 @app.get("/api/sample-network")

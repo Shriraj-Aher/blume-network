@@ -1148,6 +1148,31 @@ def build_graph_from_profile(
     return Graph(nodes=list(nodes.values()), edges=edges)
 
 
+def get_blume_directory() -> list[dict]:
+    """Load real Blume Ventures Partner base directory from blume_directory.json."""
+    dir_path = os.path.join(os.path.dirname(__file__), "blume_directory.json")
+    if not os.path.exists(dir_path):
+        return get_sample_base_network()
+    with open(dir_path, "r", encoding="utf-8") as f:
+        entries = json.load(f)
+
+    items = []
+    for entry in entries:
+        url = entry.get("url", "")
+        role = PersonRole(entry.get("role", "lp"))
+        graph = build_graph_from_profile(entry, url, role)
+        items.append(
+            {
+                "profile_name": entry["name"],
+                "profile_url": url,
+                "role": role,
+                "source": "blume_directory",
+                "graph": graph,
+            }
+        )
+    return items
+
+
 def get_sample_base_network() -> list[dict]:
     """Return the pre-seeded Blume Sample LP network (3 LPs/Venture Partners)."""
     lp_slugs = ["ananya-mehta-lp", "devika-rao-lp", "arjun-nair-lp"]

@@ -606,18 +606,12 @@
     launchpadError.textContent = "";
 
     try {
-      const [networkResp, founderRes] = await Promise.all([
-        fetch("/api/sample-network").then(r => r.json()),
-        extractSingleProfile({
-          urlOrQuery: "https://www.linkedin.com/in/rohan-kapoor-founder",
-          role: "founder",
-        }),
-      ]);
+      const resp = await fetch("/api/blume-directory");
+      const dirData = await resp.json();
 
-      for (const p of (networkResp.profiles || [])) {
+      for (const p of (dirData.profiles || [])) {
         mergeIntoState(p);
       }
-      mergeIntoState(founderRes);
       activeTab = "overlaps";
       refreshUI();
     } catch (err) {
