@@ -316,6 +316,62 @@ async def _fetch_github_signals(
     return signals
 
 
+async def _fetch_arxiv_india_signals(
+    client: httpx.AsyncClient, theme: str = "", limit: int = 5
+) -> list[dict]:
+    """Fetch recent commercializable DeepTech/AI/Robotics/Bio papers from Indian labs."""
+    signals: list[dict] = []
+    try:
+        inst_clause = (
+            '(all:"IIT Bombay" OR all:"IIT Madras" OR all:"IIT Delhi" OR all:"IISc" OR all:"IIIT Hyderabad")'
+        )
+        cat_clause = "(cat:cs.AI OR cat:cs.RO OR cat:cs.CV OR cat:cs.LG OR cat:q-bio OR cat:physics.app-ph)"
+        q = f"{inst_clause} AND {cat_clause}"
+        if theme.strip():
+            # Focus on first two meaningful theme keywords if provided
+            words = [w for w in re.findall(r"[A-Za-z0-9]+", theme) if w.lower() not in ("india", "indian", "startup", "deeptech")][:2]
+            if words:
+                q = f"{q} AND all:{words[0]}"
+
+        resp = await client.get(
+            "https://export.arxiv.org/api/query",
+            params={
+                "search_query": q,
+                "sortBy": "submittedDate",
+                "sortOrder": "descending",
+                "max_results": limit,
+            },
+        )
+        if resp.status_code == 200:
+            root = ET.fromstring(resp.text)
+            ns = {"a": "http://www.w3.org/2005/Atom"}
+            for entry in root.findall("a:entry", ns)[:limit]:
+                title = re.sub(r"\s+", " ", (entry.findtext("a:title", "", ns) or "")).strip()
+                link = (entry.findtext("a:id", "", ns) or "").strip()
+                pub = (entry.findtext("a:published", "", ns) or "")[:10]
+                summary = re.sub(r"\s+", " ", (entry.findtext("a:summary", "", ns) or "")).strip()
+                authors = [
+                    a.findtext("a:name", "", ns).strip()
+                    for a in entry.findall("a:author", ns)[:4]
+                    if a.findtext("a:name", "", ns)
+                ]
+                if title and link:
+                    signals.append(
+                        {
+                            "source": "arXiv Labs",
+                            "title": title,
+                            "url": link,
+                            "published_at": pub,
+                            "summary": f"Researchers: {', '.join(authors)}. {summary[:220]}",
+                            "traction": "Pre-commercial research",
+                            "full_text": f"Authors: {', '.join(authors)}\nAbstract: {summary[:1200]}",
+                        }
+                    )
+    except Exception as exc:
+        logger.warning("arXiv India fetch failed: %s", exc)
+    return signals
+
+
 async def _enrich_single_signal(client: httpx.AsyncClient, sig: dict) -> None:
     """Fetch full article body or GitHub README + owner profile for strict grounding."""
     try:
@@ -370,6 +426,11 @@ async def collect_ecosystem_signals(theme: str = "") -> tuple[list[dict], list[s
         "%22consumer+brand%22+OR+D2C+OR+climate+OR+%22AI+startup%22)+(raises+OR+launches)"
         "+when:14d&hl=en-IN&gl=IN&ceid=IN:en"
     )
+    gnews_incubators = (
+        "https://news.google.com/rss/search?q=(%22IIT+Madras%22+OR+%22IIT+Bombay%22+OR+"
+        "%22SINE%22+OR+%22IISc%22+OR+%22C-CAMP%22)+(startup+OR+spinout+OR+incubated+OR+deeptech)"
+        "+when:30d&hl=en-IN&gl=IN&ceid=IN:en"
+    )
 
     if theme.strip():
         q_enc = httpx.URL("", params={"q": f"{theme} startup India when:30d"}).query.decode()
@@ -381,32 +442,41 @@ async def collect_ecosystem_signals(theme: str = "") -> tuple[list[dict], list[s
         tasks = [
             _fetch_rss_feed(client, "Inc42", "https://inc42.com/feed/", limit=8),
             _fetch_rss_feed(client, "YourStory", "https://yourstory.com/feed", limit=8),
-            _fetch_rss_feed(client, "Google News India", gnews_seed, limit=7),
-            _fetch_rss_feed(client, "Google News Themes", gnews_theme_url, limit=7),
+            _fetch_rss_feed(client, "Google News India", gnews_seed, limit=6),
+            _fetch_rss_feed(client, "Google News Themes", gnews_theme_url, limit=6),
+            _fetch_rss_feed(client, "IIT / Incubators", gnews_incubators, limit=6),
             _fetch_rss_feed(client, "Product Hunt", "https://www.producthunt.com/feed", limit=5),
             _fetch_hn_signals(client, theme=theme, limit=6),
             _fetch_github_signals(client, theme=theme, limit=6),
+            _fetch_arxiv_india_signals(client, theme=theme, limit=5),
         ]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        all_signals: list[dict] = []
+        source_buckets: list[list[dict]] = []
         active_sources: list[str] = []
         labels = [
             "Inc42",
             "YourStory",
             "Google News India",
             "Google News Themes",
+            "IIT / Incubators",
             "Product Hunt",
             "Hacker News",
             "GitHub",
+            "arXiv Labs",
         ]
         for label, res in zip(labels, results):
             if isinstance(res, list) and res:
-                if label == "Google News Themes" and "Google News India" in active_sources:
-                    pass
-                else:
+                if label != "Google News Themes" or "Google News India" not in active_sources:
                     active_sources.append(label)
-                all_signals.extend(res)
+                source_buckets.append(res)
+
+        all_signals: list[dict] = []
+        max_len = max((len(b) for b in source_buckets), default=0)
+        for idx in range(max_len):
+            for b in source_buckets:
+                if idx < len(b):
+                    all_signals.append(b[idx])
 
         if theme.strip():
             terms = [t.lower() for t in re.split(r"\W+", theme) if len(t) > 2]
