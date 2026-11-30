@@ -32,11 +32,14 @@ class StartupDeal(BaseModel):
     stage: str = "Pre-seed / Early"
     geography: str = "India"
     source: str
+    sources: list[str] = Field(default_factory=list)
     source_url: str
     published_at: str = ""
     traction: str = ""
     blume_fit_score: int = 70
     thesis_memo: str = ""
+    evidence_quote: str = ""
+    portfolio_flag: str = ""  # "" | "Existing Blume Portfolio" | "Adjacent: <Company>"
     founders: list[FounderInfo] = Field(default_factory=list)
     warm_intros: list[WarmIntroPath] = Field(default_factory=list)
 
@@ -57,6 +60,8 @@ class DeepMemoResponse(BaseModel):
     risks: list[str] = Field(default_factory=list)
     diligence_questions: list[str] = Field(default_factory=list)
     thesis_angle: str = ""
+    live_url_status: Optional[int] = None
+    verified_summary: str = ""
 
 
 class ScanResponse(BaseModel):

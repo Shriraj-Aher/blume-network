@@ -27,6 +27,7 @@
   const filterSource  = document.getElementById("filterSource");
   const filterStage   = document.getElementById("filterStage");
   const filterMinFit  = document.getElementById("filterMinFit");
+  const themeChips    = document.getElementById("themeChips");
   const dealTableBody = document.getElementById("dealTableBody");
   const tableStatus   = document.getElementById("tableStatus");
   const btnExportCsv  = document.getElementById("btnExportCsv");
@@ -183,12 +184,15 @@
       const warmText = d.warm_intros && d.warm_intros.length > 0
         ? `<span class="pill pill--warm">${esc(d.warm_intros[0].partner)} via ${esc(d.warm_intros[0].via)}</span>`
         : `<span class="pill pill--neutral">Direct Outreach</span>`;
+      const portfolioTag = d.portfolio_flag
+        ? `<span class="pill pill--portfolio" style="margin-left:4px;">${esc(d.portfolio_flag)}</span>`
+        : "";
       const saved = isSaved(d);
 
       html += `
         <tr class="deal-row ${selectedDealId === d.id ? "selected" : ""}" data-id="${esc(d.id)}">
           <td>
-            <div class="deal-name">${esc(d.name)}</div>
+            <div class="deal-name">${esc(d.name)} ${portfolioTag}</div>
             <div class="deal-tagline">${esc(d.tagline)}</div>
           </td>
           <td><span class="pill pill--sector">${esc(d.sector)}</span></td>
@@ -248,12 +252,15 @@
           <span class="pill pill--neutral">${esc(deal.stage)}</span>
           <span class="pill pill--neutral">${esc(deal.geography)}</span>
           <span class="pill pill--neutral">${esc(deal.traction || deal.source)}</span>
+          ${deal.portfolio_flag ? `<span class="pill pill--portfolio">${esc(deal.portfolio_flag)}</span>` : ""}
         </div>
         <div style="display:flex; gap:8px;">
           ${deal.source_url ? `<a href="${esc(deal.source_url)}" target="_blank" rel="noopener" class="btn btn--outline btn--sm" style="text-decoration:none;">Open Source</a>` : ""}
           <button class="btn btn--primary btn--sm" id="btnDrawerSave">${saved ? "Saved to Watchlist" : "Save to Watchlist"}</button>
         </div>
       </div>
+
+      ${deal.evidence_quote ? `<div class="section-label">Verified Source Evidence (${esc(deal.source)})</div><div class="evidence-box">"${esc(deal.evidence_quote)}"</div>` : ""}
 
       <div class="section-label">Why Blume? (AI Thesis)</div>
       <div class="memo-callout">${esc(deal.thesis_memo || "Strong early signal matching Blume's thesis.")}</div>
@@ -322,6 +329,10 @@
       const memo = await resp.json();
       box.innerHTML = `
         <div class="card-box">
+          <strong>Live Verification ${memo.live_url_status ? `(HTTP ${memo.live_url_status})` : ""}</strong>
+          <div style="margin-top:4px; color: var(--text-secondary);">${esc(memo.verified_summary || memo.thesis_angle)}</div>
+        </div>
+        <div class="card-box">
           <strong>Market Wedge</strong>
           <div style="margin-top:4px; color: var(--text-secondary);">${esc(memo.thesis_angle)}</div>
         </div>
@@ -369,6 +380,16 @@
   btnHunt.addEventListener("click", () => scanSignals(huntInput.value.trim()));
   huntInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") scanSignals(huntInput.value.trim());
+  });
+
+  themeChips.addEventListener("click", (e) => {
+    const chip = e.target.closest(".theme-chip");
+    if (!chip) return;
+    themeChips.querySelectorAll(".theme-chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    const theme = chip.dataset.theme || "";
+    huntInput.value = theme;
+    scanSignals(theme);
   });
 
   [filterSource, filterStage, filterMinFit].forEach(el => {

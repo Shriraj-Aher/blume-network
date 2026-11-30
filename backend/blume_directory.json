@@ -79,5 +79,32 @@
       { "company": "Academic Ventures", "title": "Founder", "start_year": null, "end_year": null, "is_current": false },
       { "company": "Blume Ventures", "title": "Investment Partner", "start_year": null, "end_year": null, "is_current": true }
     ]
+  },
+  {
+    "name": "Vikram Gawande",
+    "url": "https://www.linkedin.com/in/vikramgawande",
+    "role": "lp",
+    "headline": "Director of Growth Investments, Blume Ventures",
+    "education": [
+      { "school": "Madras Christian College", "degree": "B.Com", "start_year": null, "end_year": null, "is_current": false }
+    ],
+    "experiences": [
+      { "company": "UrbanPro", "title": "Co-founder", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Nirvana Ventures", "title": "Investor", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Blume Ventures", "title": "Director of Growth Investments", "start_year": null, "end_year": null, "is_current": true }
+    ]
+  },
+  {
+    "name": "Marmik Mankodi",
+    "url": "https://www.linkedin.com/in/marmikmankodi",
+    "role": "lp",
+    "headline": "Vice President, Investment Team, Blume Ventures",
+    "education": [],
+    "experiences": [
+      { "company": "Rebel Foods", "title": "Operations & Growth", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Mosaic Wellness", "title": "Operator", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "dahmakan", "title": "Operations", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Blume Ventures", "title": "Vice President", "start_year": null, "end_year": null, "is_current": true }
+    ]
   }
 ]
