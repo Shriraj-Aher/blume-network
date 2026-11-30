@@ -57,6 +57,8 @@ async def health():
     return {
         "status": "ok",
         "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
+        "groq_configured": bool(os.getenv("GROQ_API_KEY")),
+        "openrouter_configured": bool(os.getenv("OPENROUTER_API_KEY")),
     }
 
 

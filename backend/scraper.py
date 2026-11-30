@@ -439,6 +439,90 @@ async def _extract_with_gemini(
     return None, last_error
 
 
+async def _fetch_public_web_snippets(query: str) -> tuple[str, list[dict]]:
+    """Fetch public web search snippets via DuckDuckGo HTML (free, no API key)."""
+    search_q = query.strip()
+    if "linkedin.com/in/" in search_q.lower():
+        slug = search_q.rstrip("/").split("/")[-1].split("?")[0].replace("-", " ")
+        search_q = f"{slug} linkedin education experience"
+    else:
+        search_q = f"{search_q} founder education career linkedin crunchbase"
+
+    snippets: list[str] = []
+    sources: list[dict] = []
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=12.0) as client:
+            resp = await client.post(
+                "https://html.duckduckgo.com/html/",
+                data={"q": search_q},
+                headers={"User-Agent": _HEADERS["User-Agent"]},
+            )
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "lxml")
+            for res in soup.select(".result")[:6]:
+                title_el = res.select_one(".result__a")
+                snip_el = res.select_one(".result__snippet")
+                title = title_el.get_text(" ", strip=True) if title_el else ""
+                href = title_el.get("href", "") if title_el else ""
+                snip = snip_el.get_text(" ", strip=True) if snip_el else ""
+                if title or snip:
+                    snippets.append(f"- {title}: {snip}")
+                if href.startswith("http") and len(sources) < 5:
+                    sources.append({"title": title or href, "url": href})
+    except Exception as exc:
+        logger.warning("DuckDuckGo snippet fetch failed: %s", exc)
+
+    return "\n".join(snippets), sources
+
+
+async def _extract_with_openai_compat(
+    raw_content: str,
+    api_key: str,
+    endpoint: str,
+    model: str,
+    sources: Optional[list[dict]] = None,
+) -> tuple[Optional[dict], Optional[str]]:
+    """Extract structured profile using Groq or OpenRouter (OpenAI-compatible API)."""
+    if not api_key or not raw_content.strip():
+        return None, None
+
+    payload = {
+        "model": model,
+        "temperature": 0.1,
+        "messages": [
+            {
+                "role": "system",
+                "content": f"Extract structured founder/investor profile info.\n{_GEMINI_SCHEMA_TEXT}",
+            },
+            {"role": "user", "content": raw_content[:20000]},
+        ],
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(
+                endpoint,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+        if resp.status_code != 200:
+            return None, f"AI {resp.status_code}: {resp.text[:160]}"
+        data = resp.json()
+        text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+        parsed = _extract_json_block(text)
+        if parsed and (parsed.get("education") or parsed.get("experiences")):
+            if sources:
+                parsed["sources"] = sources
+            return parsed, None
+    except Exception as exc:
+        return None, str(exc)
+
+    return None, None
+
+
 async def _extract_with_gemini_search(
     url_or_query: str, api_key: str
 ) -> tuple[Optional[dict], Optional[str]]:
@@ -522,6 +606,90 @@ async def _extract_with_gemini_search(
                 continue
 
     return None, last_error
+
+
+async def _fetch_public_web_snippets(query: str) -> tuple[str, list[dict]]:
+    """Fetch public web search snippets via DuckDuckGo HTML (free, no API key)."""
+    search_q = query.strip()
+    if "linkedin.com/in/" in search_q.lower():
+        slug = search_q.rstrip("/").split("/")[-1].split("?")[0].replace("-", " ")
+        search_q = f"{slug} linkedin education experience"
+    else:
+        search_q = f"{search_q} founder education career linkedin crunchbase"
+
+    snippets: list[str] = []
+    sources: list[dict] = []
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=12.0) as client:
+            resp = await client.post(
+                "https://html.duckduckgo.com/html/",
+                data={"q": search_q},
+                headers={"User-Agent": _HEADERS["User-Agent"]},
+            )
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "lxml")
+            for res in soup.select(".result")[:6]:
+                title_el = res.select_one(".result__a")
+                snip_el = res.select_one(".result__snippet")
+                title = title_el.get_text(" ", strip=True) if title_el else ""
+                href = title_el.get("href", "") if title_el else ""
+                snip = snip_el.get_text(" ", strip=True) if snip_el else ""
+                if title or snip:
+                    snippets.append(f"- {title}: {snip}")
+                if href.startswith("http") and len(sources) < 5:
+                    sources.append({"title": title or href, "url": href})
+    except Exception as exc:
+        logger.warning("DuckDuckGo snippet fetch failed: %s", exc)
+
+    return "\n".join(snippets), sources
+
+
+async def _extract_with_openai_compat(
+    raw_content: str,
+    api_key: str,
+    endpoint: str,
+    model: str,
+    sources: Optional[list[dict]] = None,
+) -> tuple[Optional[dict], Optional[str]]:
+    """Extract structured profile using Groq or OpenRouter (OpenAI-compatible API)."""
+    if not api_key or not raw_content.strip():
+        return None, None
+
+    payload = {
+        "model": model,
+        "temperature": 0.1,
+        "messages": [
+            {
+                "role": "system",
+                "content": f"Extract structured founder/investor profile info.\n{_GEMINI_SCHEMA_TEXT}",
+            },
+            {"role": "user", "content": raw_content[:20000]},
+        ],
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(
+                endpoint,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+        if resp.status_code != 200:
+            return None, f"AI {resp.status_code}: {resp.text[:160]}"
+        data = resp.json()
+        text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+        parsed = _extract_json_block(text)
+        if parsed and (parsed.get("education") or parsed.get("experiences")):
+            if sources:
+                parsed["sources"] = sources
+            return parsed, None
+    except Exception as exc:
+        return None, str(exc)
+
+    return None, None
 
 
 # ---------------------------------------------------------------------------
@@ -960,6 +1128,8 @@ async def extract_profile(
     clean_input = (url or query or "").strip()
     is_url = "linkedin.com/in/" in clean_input.lower()
     effective_key = (gemini_api_key or os.getenv("GEMINI_API_KEY") or "").strip() or None
+    groq_key = (os.getenv("GROQ_API_KEY") or "").strip() or None
+    openrouter_key = (os.getenv("OPENROUTER_API_KEY") or "").strip() or None
     ai_errors: list[str] = []
 
     # 1. Built-in sample demo profiles
@@ -1047,6 +1217,55 @@ async def extract_profile(
                 "role": role,
                 "graph": graph,
             }
+
+    # 5. Free Public Web Search + Groq / OpenRouter AI fallback
+    if clean_input and (groq_key or openrouter_key):
+        snippets, sources = await _fetch_public_web_snippets(clean_input)
+        prompt_text = f"Query: {clean_input}\n\nPublic Web Results:\n{snippets}" if snippets else clean_input
+        if groq_key:
+            profile, err = await _extract_with_openai_compat(
+                prompt_text,
+                groq_key,
+                "https://api.groq.com/openai/v1/chat/completions",
+                "llama-3.3-70b-versatile",
+                sources,
+            )
+            if err:
+                ai_errors.append(err)
+            if profile:
+                graph = build_graph_from_profile(
+                    profile, clean_input if is_url else "", role, mutual_connections
+                )
+                return {
+                    "status": "ok",
+                    "source": "groq_search",
+                    "profile_name": profile.get("name", "Profile"),
+                    "profile_url": clean_input if is_url else "",
+                    "role": role,
+                    "graph": graph,
+                }
+        if openrouter_key:
+            profile, err = await _extract_with_openai_compat(
+                prompt_text,
+                openrouter_key,
+                "https://openrouter.ai/api/v1/chat/completions",
+                "meta-llama/llama-3.3-70b-instruct:free",
+                sources,
+            )
+            if err:
+                ai_errors.append(err)
+            if profile:
+                graph = build_graph_from_profile(
+                    profile, clean_input if is_url else "", role, mutual_connections
+                )
+                return {
+                    "status": "ok",
+                    "source": "openrouter_search",
+                    "profile_name": profile.get("name", "Profile"),
+                    "profile_url": clean_input if is_url else "",
+                    "role": role,
+                    "graph": graph,
+                }
 
     ai_warning = ai_errors[0] if ai_errors else None
     if ai_warning and ("401" in ai_warning or "UNAUTHENTICATED" in ai_warning):
