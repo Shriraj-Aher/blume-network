@@ -510,49 +510,50 @@ async def _extract_with_openai_compat(
     raw_content: str,
     api_key: str,
     endpoint: str,
-    model: str,
+    models: list[str],
     sources: Optional[list[dict]] = None,
 ) -> tuple[Optional[dict], Optional[str]]:
     """Extract structured profile using Groq or OpenRouter (OpenAI-compatible API)."""
     if not api_key or not raw_content.strip():
         return None, None
 
-    payload = {
-        "model": model,
-        "temperature": 0.1,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {
-                "role": "system",
-                "content": f"Extract structured founder/investor profile info.\n{_GEMINI_SCHEMA_TEXT}",
-            },
-            {"role": "user", "content": raw_content[:20000]},
-        ],
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
     }
 
+    last_err = None
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
-            resp = await client.post(
-                endpoint,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
-            )
-        if resp.status_code != 200:
-            return None, f"AI {resp.status_code}: {resp.text[:160]}"
-        data = resp.json()
-        text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-        parsed = _extract_json_block(text)
-        if parsed and (parsed.get("education") or parsed.get("experiences")):
-            if sources:
-                parsed["sources"] = sources
-            return parsed, None
+            candidates = list(models)
+            for model in candidates:
+                payload = {
+                    "model": model,
+                    "temperature": 0.1,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": f"Extract structured founder/investor profile info.\n{_GEMINI_SCHEMA_TEXT}",
+                        },
+                        {"role": "user", "content": raw_content[:20000]},
+                    ],
+                }
+                resp = await client.post(endpoint, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    last_err = f"AI {resp.status_code} ({model}): {resp.text[:160]}"
+                    continue
+                data = resp.json()
+                text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                parsed = _extract_json_block(text)
+                if parsed and (parsed.get("education") or parsed.get("experiences")):
+                    if sources:
+                        parsed["sources"] = sources
+                    return parsed, None
     except Exception as exc:
         return None, str(exc)
 
-    return None, None
+    return None, last_err
 
 
 async def _extract_with_gemini_search(
@@ -711,49 +712,50 @@ async def _extract_with_openai_compat(
     raw_content: str,
     api_key: str,
     endpoint: str,
-    model: str,
+    models: list[str],
     sources: Optional[list[dict]] = None,
 ) -> tuple[Optional[dict], Optional[str]]:
     """Extract structured profile using Groq or OpenRouter (OpenAI-compatible API)."""
     if not api_key or not raw_content.strip():
         return None, None
 
-    payload = {
-        "model": model,
-        "temperature": 0.1,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {
-                "role": "system",
-                "content": f"Extract structured founder/investor profile info.\n{_GEMINI_SCHEMA_TEXT}",
-            },
-            {"role": "user", "content": raw_content[:20000]},
-        ],
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
     }
 
+    last_err = None
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
-            resp = await client.post(
-                endpoint,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
-            )
-        if resp.status_code != 200:
-            return None, f"AI {resp.status_code}: {resp.text[:160]}"
-        data = resp.json()
-        text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-        parsed = _extract_json_block(text)
-        if parsed and (parsed.get("education") or parsed.get("experiences")):
-            if sources:
-                parsed["sources"] = sources
-            return parsed, None
+            candidates = list(models)
+            for model in candidates:
+                payload = {
+                    "model": model,
+                    "temperature": 0.1,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": f"Extract structured founder/investor profile info.\n{_GEMINI_SCHEMA_TEXT}",
+                        },
+                        {"role": "user", "content": raw_content[:20000]},
+                    ],
+                }
+                resp = await client.post(endpoint, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    last_err = f"AI {resp.status_code} ({model}): {resp.text[:160]}"
+                    continue
+                data = resp.json()
+                text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                parsed = _extract_json_block(text)
+                if parsed and (parsed.get("education") or parsed.get("experiences")):
+                    if sources:
+                        parsed["sources"] = sources
+                    return parsed, None
     except Exception as exc:
         return None, str(exc)
 
-    return None, None
+    return None, last_err
 
 
 # ---------------------------------------------------------------------------
@@ -1247,6 +1249,18 @@ async def extract_profile(
             elif err:
                 ai_errors.append(err)
 
+        if not profile and groq_key:
+            profile, err = await _extract_with_openai_compat(
+                raw_text,
+                groq_key,
+                "https://api.groq.com/openai/v1/chat/completions",
+                ["openai/gpt-oss-120b", "llama-3.1-8b-instant", "openai/gpt-oss-20b"],
+            )
+            if profile:
+                source = "ai_text"
+            elif err:
+                ai_errors.append(err)
+
         if not profile:
             profile = _parse_pasted_text_heuristic(raw_text, clean_input)
             source = "text_heuristic"
@@ -1323,7 +1337,7 @@ async def extract_profile(
                 prompt_text,
                 groq_key,
                 "https://api.groq.com/openai/v1/chat/completions",
-                "llama-3.3-70b-versatile",
+                ["openai/gpt-oss-120b", "llama-3.1-8b-instant", "openai/gpt-oss-20b"],
                 sources,
             )
             if err:
@@ -1345,7 +1359,7 @@ async def extract_profile(
                 prompt_text,
                 openrouter_key,
                 "https://openrouter.ai/api/v1/chat/completions",
-                "meta-llama/llama-3.3-70b-instruct:free",
+                ["meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"],
                 sources,
             )
             if err:
