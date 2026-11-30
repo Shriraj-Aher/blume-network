@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blume Radar - Startup &amp; Founder Discovery</title>
+  <title>ScoutDesk - Internal VC Deal Discovery</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -19,16 +19,18 @@
       <div class="topbar__brand">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="9"/>
-          <circle cx="12" cy="12" r="3"/>
-          <line x1="12" y1="3" x2="12" y2="7"/>
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="8.5" y="14" width="7" height="7" rx="1.5"/>
+          <line x1="6.5" y1="10" x2="10.5" y2="14"/>
+          <line x1="17.5" y1="10" x2="13.5" y2="14"/>
         </svg>
-        Blume Radar
+        ScoutDesk
       </div>
-      <span class="topbar__badge">India &amp; Cross-Border</span>
+      <span class="topbar__badge">Internal Deal Discovery</span>
 
       <div class="view-tabs" id="viewTabs">
-        <button class="view-tab active" data-view="pipeline">Pipeline</button>
+        <button class="view-tab active" data-view="pipeline">Deal Pipeline</button>
         <button class="view-tab" data-view="watchlist" id="tabWatchlist">Watchlist (0)</button>
         <button class="view-tab" data-view="graph" id="tabGraph">Network Graph</button>
       </div>
@@ -39,7 +41,7 @@
       <button class="btn btn--outline btn--sm" id="btnExportCsv">Export CSV</button>
       <button class="btn btn--primary btn--sm" id="btnScanToday">
         <span class="spinner" id="scanSpinner"></span>
-        Scan Today's Signals
+        Scan Live Signals
       </button>
     </div>
   </header>
@@ -51,6 +53,25 @@
     <div class="main-pane" id="pipelinePane">
 
       <div class="controls-bar" id="tourHuntBar">
+        <div class="kpi-strip" id="kpiStrip">
+          <div class="kpi-card">
+            <span class="kpi-label">Active Signals</span>
+            <span class="kpi-value" id="kpiTotal">0</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">High Thesis Fit (80+)</span>
+            <span class="kpi-value kpi-value--green" id="kpiHighFit">0</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Warm Intro Paths</span>
+            <span class="kpi-value kpi-value--purple" id="kpiWarm">0</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Watchlist</span>
+            <span class="kpi-value" id="kpiWatchlist">0</span>
+          </div>
+        </div>
+
         <div class="hunt-row">
           <div class="hunt-input-wrap">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -62,18 +83,18 @@
               class="hunt-input"
               id="huntInput"
               type="text"
-              placeholder="Hunt a theme, sector, or founder signal (e.g. 'AI agents India', 'ex-Flipkart fintech', 'voice AI')..."
+              placeholder="Search theme, sector, or founder signal (e.g. 'AI agents India', 'robotics', 'D2C skincare')..."
               autocomplete="off"
             />
           </div>
           <button class="btn btn--primary" id="btnHunt">
             <span class="spinner" id="huntSpinner"></span>
-            Hunt Theme
+            Run Thesis Hunt
           </button>
         </div>
 
         <div class="theme-chips" id="themeChips">
-          <button class="theme-chip active" data-theme="">All Blume Themes</button>
+          <button class="theme-chip active" data-theme="">All Sectors</button>
           <button class="theme-chip" data-theme="DeepTech robotics climate EV India">DeepTech &amp; EV</button>
           <button class="theme-chip" data-theme="IIT Madras IIT Bombay IISc C-CAMP spinout">IIT &amp; Lab Spinouts</button>
           <button class="theme-chip" data-theme="Consumer brand D2C India">Consumer Brands / D2C</button>
@@ -107,11 +128,11 @@
 
             <select class="filter-select" id="filterMinFit">
               <option value="0">All Fit Scores</option>
-              <option value="70">70+ Blume Fit</option>
+              <option value="70">70+ Thesis Fit</option>
               <option value="80">80+ High Fit</option>
             </select>
           </div>
-          <div class="scan-meta" id="scanMeta">Ready to scan Indian startup &amp; builder feeds</div>
+          <div class="scan-meta" id="scanMeta">Ready to scan startup &amp; research feeds</div>
         </div>
       </div>
 
@@ -123,8 +144,8 @@
               <th>Sector</th>
               <th>Stage</th>
               <th>Signal &amp; Traction</th>
-              <th>Blume Fit</th>
-              <th>Warm Intro</th>
+              <th>Thesis Fit</th>
+              <th>Partner Path</th>
               <th></th>
             </tr>
           </thead>
@@ -142,7 +163,7 @@
       <div class="legend">
         <div class="legend__item"><span class="legend__dot" style="background: #2383e2;"></span> Startup</div>
         <div class="legend__item"><span class="legend__dot" style="background: #37352f;"></span> Founder</div>
-        <div class="legend__item"><span class="legend__dot" style="background: #6940a5;"></span> Blume Partner</div>
+        <div class="legend__item"><span class="legend__dot" style="background: #6940a5;"></span> Firm Partner</div>
         <div class="legend__item"><span class="legend__dot" style="background: #d9730d;"></span> School / Ex-Company</div>
         <div class="legend__item"><span class="legend__dot" style="background: transparent; border: 2px solid #e03e3e;"></span> Warm Overlap</div>
       </div>
@@ -151,7 +172,7 @@
     <!-- Side Drawer: AI Thesis Memo & Founder Pedigree -->
     <aside class="drawer hidden" id="drawer">
       <div class="drawer__header">
-        <span class="drawer__title">AI Thesis &amp; Diligence Memo</span>
+        <span class="drawer__title">Investment Memo &amp; Diligence</span>
         <button class="btn btn--ghost btn--sm" id="btnCloseDrawer">Close</button>
       </div>
       <div class="drawer__body" id="drawerBody"></div>

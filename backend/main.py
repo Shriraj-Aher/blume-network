@@ -1,13 +1,13 @@
 """
-FastAPI backend for Blume Radar -- Indian & Cross-Border Startup Discovery & Deal Pipeline.
+FastAPI backend for ScoutDesk -- Internal VC Deal Discovery & Diligence Platform.
 
 Endpoints:
-  GET  /api/radar/scan      - scans live Indian & builder sources (Inc42, YourStory, HN, GitHub, PH)
-  POST /api/radar/hunt      - AI thesis search for a sector, theme, or founder background
+  GET  /api/radar/scan      - scans live ecosystem & lab sources
+  POST /api/radar/hunt      - AI thesis search for a sector, theme, or founder signal
   POST /api/radar/memo      - deep diligence memo (risks + questions) for a selected startup
-  GET  /api/blume-directory - returns real Blume Partners base directory for warm-intro graph
+  GET  /api/firm-directory  - returns internal VC partner network directory
   GET  /api/health          - health check
-  GET  /                    - serves the Notion-inspired frontend
+  GET  /                    - serves the Notion-inspired internal workspace frontend
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Blume Radar - Startup & Founder Discovery",
-    description="Notion-style Indian & Cross-Border deal sourcing pipeline + warm intro graph",
-    version="1.0.0",
+    title="ScoutDesk - Internal VC Deal Discovery",
+    description="Internal venture capital deal sourcing pipeline + warm intro graph",
+    version="1.1.0",
 )
 
 app.add_middleware(
@@ -57,9 +57,9 @@ async def health():
     }
 
 
-@app.get("/api/blume-directory")
-async def blume_directory():
-    path = Path(__file__).resolve().parent / "blume_directory.json"
+@app.get("/api/firm-directory")
+async def firm_directory():
+    path = Path(__file__).resolve().parent / "firm_directory.json"
     if not path.exists():
         return {"partners": []}
     with open(path, "r", encoding="utf-8") as f:
@@ -101,5 +101,5 @@ if (FRONTEND_DIR / "js").exists():
 async def serve_index():
     index_path = FRONTEND_DIR / "index.html"
     if not index_path.exists():
-        return {"status": "ok", "service": "Blume Radar API"}
+        return {"status": "ok", "service": "ScoutDesk Internal VC API"}
     return FileResponse(index_path)

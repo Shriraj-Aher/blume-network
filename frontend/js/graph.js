@@ -1,8 +1,8 @@
 /**
- * graph.js -- Interactive Network Graph for Blume Radar
+ * graph.js -- Interactive Network Graph for ScoutDesk
  *
  * Connects:
- *   Startup (blue) <-> Founder (charcoal) <-> School / Ex-Company (orange/teal) <-> Blume Partner (purple)
+ *   Startup (blue) <-> Founder (charcoal) <-> School / Ex-Company (orange) <-> Firm Partner (purple)
  * Shared bridge nodes light up with a red overlap ring.
  */
 
@@ -70,7 +70,7 @@ const RadarGraph = (() => {
 
     const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-    // Add Blume Partners + their institutions
+    // Add Firm Partners + their institutions
     for (const p of (partners || [])) {
       const pid = `partner_${norm(p.name)}`;
       addNode(pid, p.name, "partner", { role: p.headline });
@@ -82,7 +82,7 @@ const RadarGraph = (() => {
         edges.push({ source: pid, target: iid });
       }
       for (const exp of (p.experiences || [])) {
-        if (!exp.company || exp.company.toLowerCase().includes("blume")) continue;
+        if (!exp.company) continue;
         const iid = `inst_${norm(exp.company)}`;
         addNode(iid, exp.company, "inst");
         edges.push({ source: pid, target: iid });

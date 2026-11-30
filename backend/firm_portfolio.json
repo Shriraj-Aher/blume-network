@@ -1,0 +1,10 @@
+[
+  { "name": "GridBot Robotics", "sector": "DeepTech", "keywords": ["robotics", "warehouse", "automation", "supply chain"] },
+  { "name": "AeroCharge EV", "sector": "DeepTech", "keywords": ["ev", "electric vehicle", "battery", "mobility"] },
+  { "name": "CarbonForge", "sector": "DeepTech", "keywords": ["climate", "carbon capture", "decarbonization", "industrial"] },
+  { "name": "PulseCardio AI", "sector": "HealthTech", "keywords": ["cardiac", "diagnostics", "medical", "ai health"] },
+  { "name": "VeriFlow AI", "sector": "AI / Agents", "keywords": ["identity", "kyc", "fraud", "verification"] },
+  { "name": "Kaya Botanics", "sector": "Consumer Brands", "keywords": ["beauty", "skincare", "d2c", "personal care"] },
+  { "name": "FinLedger", "sector": "FinTech", "keywords": ["payments", "upi", "lending", "credit", "neobank"] },
+  { "name": "CloudOps Stack", "sector": "SaaS / DevTools", "keywords": ["cloud", "devops", "observability", "infrastructure"] }
+]

@@ -1,5 +1,5 @@
 """
-Data models for Blume Radar -- Indian & Cross-Border Startup Discovery & Deal Sourcing.
+Data models for ScoutDesk -- Internal VC Deal Sourcing & Discovery Platform.
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ class StartupDeal(BaseModel):
     source_url: str
     published_at: str = ""
     traction: str = ""
-    blume_fit_score: int = 70
+    thesis_fit_score: int = 70
     thesis_memo: str = ""
     evidence_quote: str = ""
-    portfolio_flag: str = ""  # "" | "Existing Blume Portfolio" | "Adjacent: <Company>"
+    portfolio_flag: str = ""  # "" | "Existing Portfolio" | "Adjacent: <Company>"
     founders: list[FounderInfo] = Field(default_factory=list)
     warm_intros: list[WarmIntroPath] = Field(default_factory=list)
 

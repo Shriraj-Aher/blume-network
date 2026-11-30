@@ -1,16 +1,16 @@
-# Blume Radar - Indian & Cross-Border Startup Discovery
+# ScoutDesk - Internal VC Deal Discovery
 
-A Notion-style deal-sourcing pipeline and interactive network graph built for **Blume Ventures** to discover up-and-coming early-stage founders, companies, and products across the Indian and India-US cross-border ecosystem.
+An ultra-minimalist, Notion-inspired internal deal-sourcing pipeline and interactive network graph built for early-stage venture capital teams to discover up-and-coming founders, companies, and products across the Indian and cross-border startup ecosystem.
 
 ## Features
 
-- **Live Indian & Builder Signal Scanner**: Aggregates real-time feeds from **Inc42**, **YourStory**, **Product Hunt**, **Hacker News (Show HN)**, and **GitHub** (zero LinkedIn authwall blocks).
-- **AI Thesis Scoring (0-100)**: Powered by **Groq** (`openai/gpt-oss-120b`), prioritizing Pre-seed/Seed/unlaunched products and traction velocity while filtering out late-stage Series B+ noise.
-- **Theme Hunter**: Search any thesis prompt (e.g., `"AI agents India"`, `"ex-Flipkart fintech"`) to surface and score relevant startups on demand.
-- **Blume Partner Warm-Intro Matching**: Cross-references founder schools and past companies against [blume_directory.json](backend/blume_directory.json) (Karthik Reddy, Sanjay Nath, Sajith Pai, Ashish Fafadia, Arpit Agarwal).
-- **Notion Deal Pipeline + AI Memo Drawer + Network Graph**: Filterable table, deep diligence questions & risks generator, `localStorage` Watchlist, CSV export, and interactive D3 network graph.
+- **Live Ecosystem & Research Monitors**: Aggregates real-time feeds from **Inc42**, **YourStory**, **Google News India**, **IIT / Incubator Spinouts**, **arXiv Research Labs** (IITs / IISc / IIIT-H), **Product Hunt**, **Hacker News (Show HN)**, and **GitHub**.
+- **Full-Text Grounding & Zero-Hallucination Scoring**: Crawls article bodies and GitHub READMEs/profiles, filters out late-stage Series B+ noise, scores **Thesis Fit (0-100)**, and surfaces verbatim `evidence_quote` citations.
+- **Thesis Hunt & Sector Chips**: 1-click sector hunts across **DeepTech & EV**, **IIT & Lab Spinouts**, **Consumer Brands / D2C**, **AI & DevTools**, **FinTech**, **SaaS**, and **HealthTech**.
+- **Customizable Partner Network & Portfolio Check**: Cross-references founder schools/ex-companies against [firm_directory.json](backend/firm_directory.json) for warm-intro paths and checks [firm_portfolio.json](backend/firm_portfolio.json) for portfolio adjacencies.
+- **Deal Pipeline, Watchlist & Network Graph**: KPI summary strip, Watchlist status tracking (`New`, `Reviewing`, `Partner Intro`, `Pass`) in `localStorage`, live Deep Verify diligence memo drawer, CSV export, and interactive D3 network graph.
 
 ## Deploy on Vercel
 
-1. Set `GROQ_API_KEY` in Vercel -> **Settings -> Environment Variables**.
+1. Set `GROQ_API_KEY` (or `OPENROUTER_API_KEY`) in Vercel -> **Settings -> Environment Variables**.
 2. Push to `main`; [vercel.json](vercel.json) serves `frontend/` via CDN and routes `/api/*` to [backend/main.py](backend/main.py).

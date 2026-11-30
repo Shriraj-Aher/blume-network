@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Blume Radar -- Ultra-minimalist Notion-inspired Deal Pipeline Theme
+   ScoutDesk -- Ultra-minimalist Internal VC Deal Discovery Theme
    ========================================================================== */
 
 :root {
@@ -194,10 +194,53 @@ html, body {
 /* -- Hunt & Filter Bar ---------------------------------------------------- */
 
 .controls-bar {
-  padding: 16px 24px 12px;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   flex-shrink: 0;
+}
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kpi-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 11px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.kpi-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.kpi-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kpi-value--green  { color: var(--fit-high-fg); }
+.kpi-value--purple { color: var(--warm-fg); }
+
+.status-select {
+  padding: 3px 7px;
+  font-size: 11.5px;
+  font-family: var(--font);
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
 }
 
 .hunt-row {

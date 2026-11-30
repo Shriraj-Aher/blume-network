@@ -1,20 +1,22 @@
 """
-Blume Radar -- Grounded Indian & Cross-Border Startup Discovery Engine.
+ScoutDesk -- Grounded Internal VC Deal Discovery Engine.
 
 Sources (100% public, free, zero LinkedIn blocking):
   1. Inc42 RSS                    (Indian startups, early deals, consumer & tech)
   2. YourStory RSS                (Indian founders, early products, D2C & deep tech)
   3. Google News India RSS        (Seed / Pre-seed, DeepTech, Consumer Brands / D2C)
-  4. Hacker News Algolia API      (Show HN / Launch HN + India builder launches)
-  5. GitHub Search + User/README  (Rising Indian AI, DevTools & DeepTech OSS products)
-  6. Product Hunt RSS             (New SaaS, AI, and consumer product launches)
+  4. IIT / Incubator Spinouts RSS (IIT Madras, IIT Bombay SINE, IISc, C-CAMP)
+  5. arXiv Research Labs          (Applied AI, Robotics, Bio, Physics from Indian labs)
+  6. Hacker News Algolia API      (Show HN / Launch HN + India builder launches)
+  7. GitHub Search + User/README  (Rising Indian AI, DevTools & DeepTech OSS products)
+  8. Product Hunt RSS             (New SaaS, AI, and consumer product launches)
 
 Accuracy Guardrails:
   - Enriches top signals with full article body / GitHub README + owner profile.
   - Zero-hallucination prompt: founder names, schools, and ex-companies must come
     strictly from fetched text (empty list if not stated).
   - Deduplicates multi-source mentions into a single canonical startup row.
-  - Cross-checks every deal against Blume Partners (warm intros) and Blume Portfolio
+  - Cross-checks every deal against Partner Network (warm intros) and Firm Portfolio
     (existing portfolio / adjacency flags).
 """
 
@@ -52,6 +54,10 @@ _SCHOOL_ALIASES = {
     "iitd": "iitdelhi",
     "indianinstituteoftechnologyroorkee": "iitroorkee",
     "iitr": "iitroorkee",
+    "indianinstituteoftechnologymadras": "iitmadras",
+    "iitm": "iitmadras",
+    "iisc": "iiscbengaluru",
+    "iiscbangalore": "iiscbengaluru",
     "birlainstituteoftechnologyandsciencepilani": "bitspilani",
     "indianinstituteofmanagementahmedabad": "iimahmedabad",
     "iima": "iimahmedabad",
@@ -60,10 +66,7 @@ _SCHOOL_ALIASES = {
     "wharton": "whartonschool",
     "whartonschool": "whartonschool",
     "universityofpennsylvania": "whartonschool",
-    "ucla": "uclaanderson",
-    "uclaanderson": "uclaanderson",
-    "nittrichy": "nittrichy",
-    "madraschristiancollege": "madraschristiancollege",
+    "stanford": "stanforduniversity",
 }
 
 
@@ -86,8 +89,8 @@ def _norm_startup(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", cleaned) or re.sub(r"[^a-z0-9]", "", name.lower())
 
 
-def load_blume_partners() -> list[dict]:
-    path = os.path.join(os.path.dirname(__file__), "blume_directory.json")
+def load_firm_partners() -> list[dict]:
+    path = os.path.join(os.path.dirname(__file__), "firm_directory.json")
     if not os.path.exists(path):
         return []
     with open(path, "r", encoding="utf-8") as f:
@@ -102,13 +105,13 @@ def load_blume_partners() -> list[dict]:
         p["_companies"] = {
             _norm_inst(e["company"]): e["company"]
             for e in p.get("experiences", [])
-            if e.get("company") and "blume" not in e["company"].lower()
+            if e.get("company")
         }
     return partners
 
 
-def load_blume_portfolio() -> list[dict]:
-    path = os.path.join(os.path.dirname(__file__), "blume_portfolio.json")
+def load_firm_portfolio() -> list[dict]:
+    path = os.path.join(os.path.dirname(__file__), "firm_portfolio.json")
     if not os.path.exists(path):
         return []
     with open(path, "r", encoding="utf-8") as f:
@@ -156,7 +159,7 @@ def match_warm_intros(
     return paths
 
 
-def match_blume_portfolio(
+def match_firm_portfolio(
     name: str, tagline: str, sector: str, portfolio: list[dict]
 ) -> str:
     norm_name = _norm_startup(name)
@@ -164,7 +167,7 @@ def match_blume_portfolio(
 
     for item in portfolio:
         if _norm_startup(item["name"]) == norm_name:
-            return "Existing Blume Portfolio"
+            return "Existing Portfolio"
 
     best_adj = ""
     best_hits = 0
@@ -292,7 +295,7 @@ async def _fetch_github_signals(
         resp = await client.get(
             "https://api.github.com/search/repositories",
             params={"q": q, "sort": "stars", "order": "desc", "per_page": limit},
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "BlumeRadar/1.0"},
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "ScoutDesk/1.0"},
         )
         if resp.status_code == 200:
             for repo in resp.json().get("items", []):
@@ -319,7 +322,6 @@ async def _fetch_github_signals(
 async def _fetch_arxiv_india_signals(
     client: httpx.AsyncClient, theme: str = "", limit: int = 5
 ) -> list[dict]:
-    """Fetch recent commercializable DeepTech/AI/Robotics/Bio papers from Indian labs."""
     signals: list[dict] = []
     try:
         inst_clause = (
@@ -328,7 +330,6 @@ async def _fetch_arxiv_india_signals(
         cat_clause = "(cat:cs.AI OR cat:cs.RO OR cat:cs.CV OR cat:cs.LG OR cat:q-bio OR cat:physics.app-ph)"
         q = f"{inst_clause} AND {cat_clause}"
         if theme.strip():
-            # Focus on first two meaningful theme keywords if provided
             words = [w for w in re.findall(r"[A-Za-z0-9]+", theme) if w.lower() not in ("india", "indian", "startup", "deeptech")][:2]
             if words:
                 q = f"{q} AND all:{words[0]}"
@@ -383,7 +384,7 @@ async def _enrich_single_signal(client: httpx.AsyncClient, sig: dict) -> None:
             )
             user_req = client.get(
                 f"https://api.github.com/users/{owner}",
-                headers={"Accept": "application/vnd.github+json", "User-Agent": "BlumeRadar/1.0"},
+                headers={"Accept": "application/vnd.github+json", "User-Agent": "ScoutDesk/1.0"},
             )
             r_resp, u_resp = await asyncio.gather(readme_req, user_req, return_exceptions=True)
 
@@ -416,7 +417,7 @@ async def _enrich_single_signal(client: httpx.AsyncClient, sig: dict) -> None:
 
 
 async def collect_ecosystem_signals(theme: str = "") -> tuple[list[dict], list[str]]:
-    """Gather and full-text enrich live startup signals across Blume themes."""
+    """Gather and full-text enrich live startup signals across early-stage VC themes."""
     gnews_seed = (
         "https://news.google.com/rss/search?q=(pre-seed+OR+seed)+startup+India+"
         "(deeptech+OR+consumer+OR+AI+OR+fintech+OR+SaaS)+when:14d&hl=en-IN&gl=IN&ceid=IN:en"
@@ -489,7 +490,6 @@ async def collect_ecosystem_signals(theme: str = "") -> tuple[list[dict], list[s
             all_signals = [s for _, s in scored]
 
         top_signals = all_signals[:18]
-        # Full-text enrich top 12 signals concurrently
         await asyncio.gather(
             *[_enrich_single_signal(client, s) for s in top_signals[:12]],
             return_exceptions=True,
@@ -499,12 +499,12 @@ async def collect_ecosystem_signals(theme: str = "") -> tuple[list[dict], list[s
 
 
 # ---------------------------------------------------------------------------
-# AI Zero-Hallucination Extraction & Blume Theme Scoring
+# AI Zero-Hallucination Extraction & Early-Stage VC Scoring
 # ---------------------------------------------------------------------------
 
 _RADAR_SYSTEM_PROMPT = """
-You are a senior investment analyst at Blume Ventures (India & India-US cross-border Pre-seed / Seed VC).
-Blume's core themes include:
+You are a senior investment analyst at an early-stage India & India-US cross-border Pre-seed / Seed venture capital firm.
+Core investment sectors:
 - DeepTech, Robotics, Space, Climate & EV
 - Consumer Brands / D2C, Consumer Tech & Marketplaces
 - AI / Agents & Developer Tools
@@ -516,8 +516,8 @@ STRICT ACCURACY & ZERO-HALLUCINATION RULES:
 1. Extract ONLY startups, products, or founder launches that appear directly in the Live Signals below.
 2. NEVER invent founder names, schools, universities, past companies, funding amounts, or metrics that are NOT explicitly written in the signal text or full_text below. If a founder's school or ex-company is not explicitly stated in the signal, output `"schools": []` and `"ex_companies": []`.
 3. Every deal MUST include an `"evidence_quote"` copied or tightly grounded in the signal text proving its stage/product/traction.
-4. Scoring (`blume_fit_score` 0-100):
-   - 80-95: Pre-seed, Seed, unlaunched/early product, or rising OSS tool in India / India-US cross-border fitting Blume themes (especially DeepTech, Consumer Brands/D2C, AI, FinTech, SaaS).
+4. Scoring (`thesis_fit_score` 0-100):
+   - 80-95: Pre-seed, Seed, unlaunched/early product, or rising OSS tool in India / India-US cross-border across core VC themes (especially DeepTech, Consumer Brands/D2C, AI, FinTech, SaaS).
    - 55-79: Series A or promising product where stage is unspecified.
    - 10-44: Late-stage Series B/C/D+, IPOs, or public corporations (strongly penalize). Drop generic news roundups that do not feature a specific startup/product.
 
@@ -534,8 +534,8 @@ Return strictly valid JSON:
       "source_url": "Exact URL from signal",
       "published_at": "Date from signal",
       "traction": "Exact traction/funding stated in source",
-      "blume_fit_score": 85,
-      "thesis_memo": "2 concise sentences on why this fits Blume Ventures' thesis.",
+      "thesis_fit_score": 85,
+      "thesis_memo": "2 concise sentences on why this fits an early-stage venture thesis.",
       "evidence_quote": "Short verbatim/grounded fact from the source text.",
       "founders": [
         {
@@ -601,7 +601,6 @@ async def _call_ai_json(system_prompt: str, user_prompt: str) -> Optional[dict]:
 
 
 def _dedupe_deals(deals: list[StartupDeal]) -> list[StartupDeal]:
-    """Merge multi-source mentions of the same startup into one canonical row."""
     merged: dict[str, StartupDeal] = {}
     for d in deals:
         key = _norm_startup(d.name)
@@ -613,13 +612,13 @@ def _dedupe_deals(deals: list[StartupDeal]) -> list[StartupDeal]:
             if d.source not in existing.sources:
                 existing.sources.append(d.source)
                 existing.source = " + ".join(existing.sources)
-                existing.blume_fit_score = min(99, existing.blume_fit_score + 4)
+                existing.thesis_fit_score = min(99, existing.thesis_fit_score + 4)
             if len(d.founders) > len(existing.founders):
                 existing.founders = d.founders
             if not existing.evidence_quote and d.evidence_quote:
                 existing.evidence_quote = d.evidence_quote
     out = list(merged.values())
-    out.sort(key=lambda x: x.blume_fit_score, reverse=True)
+    out.sort(key=lambda x: x.thesis_fit_score, reverse=True)
     return out
 
 
@@ -656,7 +655,7 @@ def _heuristic_deals_from_signals(
         elif any(k in lower for k in ("health", "medtech", "diagnostic", "clinic")):
             sector = "HealthTech"
 
-        pflag = match_blume_portfolio(title, body, sector, portfolio)
+        pflag = match_firm_portfolio(title, body, sector, portfolio)
 
         deals.append(
             StartupDeal(
@@ -664,13 +663,13 @@ def _heuristic_deals_from_signals(
                 tagline=s["summary"] or f"Trending launch from {s['source']}",
                 sector=sector,
                 stage=stage,
-                geography="India" if s["source"] in ("Inc42", "YourStory", "Google News India", "Google News Themes") else "India / Cross-Border",
+                geography="India" if s["source"] in ("Inc42", "YourStory", "Google News India", "Google News Themes", "IIT / Incubators") else "India / Cross-Border",
                 source=s["source"],
                 sources=[s["source"]],
                 source_url=s["url"],
                 published_at=s["published_at"],
                 traction=s["traction"],
-                blume_fit_score=score,
+                thesis_fit_score=score,
                 thesis_memo=f"Surfaced from {s['source']}. Grounded in live article/repo feed.",
                 evidence_quote=(body[:180] + "...") if len(body) > 180 else body,
                 portfolio_flag=pflag,
@@ -682,10 +681,10 @@ def _heuristic_deals_from_signals(
 
 
 async def run_radar_scan(theme: str = "") -> dict:
-    """Scan live Blume-theme signals, enrich full text, score strictly, and match partners/portfolio."""
+    """Scan live venture-theme signals, enrich full text, score strictly, and match partners/portfolio."""
     signals, active_sources = await collect_ecosystem_signals(theme=theme)
-    partners = load_blume_partners()
-    portfolio = load_blume_portfolio()
+    partners = load_firm_partners()
+    portfolio = load_firm_portfolio()
 
     signal_blocks = []
     for i, s in enumerate(signals):
@@ -698,7 +697,7 @@ async def run_radar_scan(theme: str = "") -> dict:
     theme_instruction = (
         f"Investor Theme Focus: '{theme}'. Filter and score startups/products strictly grounded in the signals below that match this theme."
         if theme.strip()
-        else "Daily scan across all Blume Ventures themes (DeepTech, Consumer Brands/D2C, AI, FinTech, SaaS, Climate, HealthTech) in India & Cross-Border."
+        else "Daily scan across core early-stage VC themes (DeepTech, Consumer Brands/D2C, AI, FinTech, SaaS, Climate, HealthTech) in India & Cross-Border."
     )
 
     user_prompt = f"{theme_instruction}\n\nLive Grounded Signals:\n" + "\n".join(signal_blocks)
@@ -719,9 +718,9 @@ async def run_radar_scan(theme: str = "") -> dict:
             name = str(raw.get("name") or "Unnamed Startup")
             tagline = str(raw.get("tagline") or "")
             sector = str(raw.get("sector") or "Technology")
-            pflag = match_blume_portfolio(name, tagline, sector, portfolio)
+            pflag = match_firm_portfolio(name, tagline, sector, portfolio)
 
-            score = int(raw.get("blume_fit_score") or 70)
+            score = int(raw.get("thesis_fit_score") or 70)
             if warm_intros:
                 score = min(99, score + 5)
 
@@ -737,7 +736,7 @@ async def run_radar_scan(theme: str = "") -> dict:
                     source_url=str(raw.get("source_url") or ""),
                     published_at=str(raw.get("published_at") or ""),
                     traction=str(raw.get("traction") or ""),
-                    blume_fit_score=max(0, min(100, score)),
+                    thesis_fit_score=max(0, min(100, score)),
                     thesis_memo=str(raw.get("thesis_memo") or ""),
                     evidence_quote=str(raw.get("evidence_quote") or ""),
                     portfolio_flag=pflag,
@@ -793,7 +792,7 @@ async def generate_deep_memo(
     )
 
     ai_data = await _call_ai_json(
-        "You are a Blume Ventures Partner conducting zero-hallucination due diligence.",
+        "You are an early-stage VC Partner conducting zero-hallucination due diligence.",
         prompt,
     )
     if ai_data:
@@ -810,8 +809,8 @@ async def generate_deep_memo(
         verified_summary=verified_text[:280] if verified_text else "Live source excerpt unavailable; open URL directly.",
         thesis_angle=f"Evaluate {name}'s early wedge in {sector} and distribution advantage in India / cross-border.",
         risks=[
-            "Customer acquisition cost and enterprise/SMB willingness to pay in India",
-            "Defensibility against incumbent platforms or global tools",
+            "Customer acquisition cost and enterprise/SMB willingness to pay",
+            "Defensibility against incumbent platforms or well-funded global tools",
         ],
         diligence_questions=[
             "What non-obvious technical or distribution insight led you to build this now?",

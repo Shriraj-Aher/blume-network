@@ -1,0 +1,58 @@
+[
+  {
+    "name": "Managing Partner (Tech & SaaS)",
+    "url": "",
+    "role": "lp",
+    "headline": "Managing Partner, Enterprise SaaS & DevTools",
+    "education": [
+      { "school": "IIT Bombay", "degree": "B.Tech, Computer Science", "start_year": null, "end_year": null, "is_current": false },
+      { "school": "Stanford University", "degree": "MBA", "start_year": null, "end_year": null, "is_current": false }
+    ],
+    "experiences": [
+      { "company": "Google", "title": "Product Management", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "McKinsey & Company", "title": "Engagement Manager", "start_year": null, "end_year": null, "is_current": false }
+    ]
+  },
+  {
+    "name": "General Partner (FinTech & B2B)",
+    "url": "",
+    "role": "lp",
+    "headline": "General Partner, FinTech & Commerce",
+    "education": [
+      { "school": "IIT Delhi", "degree": "B.Tech", "start_year": null, "end_year": null, "is_current": false },
+      { "school": "IIM Ahmedabad", "degree": "PGDM", "start_year": null, "end_year": null, "is_current": false }
+    ],
+    "experiences": [
+      { "company": "Flipkart", "title": "VP Strategy", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Razorpay", "title": "Early Leadership", "start_year": null, "end_year": null, "is_current": false }
+    ]
+  },
+  {
+    "name": "Partner (DeepTech & Climate)",
+    "url": "",
+    "role": "lp",
+    "headline": "Partner, DeepTech, Robotics & Industrial",
+    "education": [
+      { "school": "IIT Madras", "degree": "B.Tech & M.Tech", "start_year": null, "end_year": null, "is_current": false },
+      { "school": "IISc Bengaluru", "degree": "Research Fellow", "start_year": null, "end_year": null, "is_current": false }
+    ],
+    "experiences": [
+      { "company": "Tata Research", "title": "Principal Scientist", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Nvidia", "title": "Systems Architect", "start_year": null, "end_year": null, "is_current": false }
+    ]
+  },
+  {
+    "name": "Principal (Consumer & D2C)",
+    "url": "",
+    "role": "lp",
+    "headline": "Principal, Consumer Brands & Marketplaces",
+    "education": [
+      { "school": "BITS Pilani", "degree": "B.E.", "start_year": null, "end_year": null, "is_current": false },
+      { "school": "IIM Bangalore", "degree": "PGDM", "start_year": null, "end_year": null, "is_current": false }
+    ],
+    "experiences": [
+      { "company": "Swiggy", "title": "Category Lead", "start_year": null, "end_year": null, "is_current": false },
+      { "company": "Bain & Company", "title": "Consultant", "start_year": null, "end_year": null, "is_current": false }
+    ]
+  }
+]
