@@ -520,6 +520,7 @@ async def _extract_with_openai_compat(
     payload = {
         "model": model,
         "temperature": 0.1,
+        "response_format": {"type": "json_object"},
         "messages": [
             {
                 "role": "system",
@@ -720,6 +721,7 @@ async def _extract_with_openai_compat(
     payload = {
         "model": model,
         "temperature": 0.1,
+        "response_format": {"type": "json_object"},
         "messages": [
             {
                 "role": "system",
@@ -1336,7 +1338,7 @@ async def extract_profile(
                     "graph": graph,
                 }
 
-    ai_warning = ai_errors[0] if ai_errors else None
+    ai_warning = ai_errors[-1] if ai_errors else None
     if ai_warning and ("401" in ai_warning or "UNAUTHENTICATED" in ai_warning):
         msg = (
             "LinkedIn blocked direct access and Gemini AI returned 401 Unauthorized for the configured GEMINI_API_KEY "
