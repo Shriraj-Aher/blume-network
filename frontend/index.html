@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blume Network - LP Diligence Graph</title>
-
+  <title>Blume Radar - Startup &amp; Founder Discovery</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -14,245 +13,150 @@
 
 <div id="app">
 
-  <!-- ====== Minimal Notion-style Topbar ====== -->
+  <!-- ====== Topbar ====== -->
   <header class="topbar">
     <div class="topbar__left">
       <div class="topbar__brand">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="5" cy="6" r="2.2"/>
-          <circle cx="19" cy="6" r="2.2"/>
-          <circle cx="12" cy="18" r="2.2"/>
-          <line x1="6.5" y1="7.7" x2="10.8" y2="16"/>
-          <line x1="17.5" y1="7.7" x2="13.2" y2="16"/>
+          <circle cx="12" cy="12" r="9"/>
+          <circle cx="12" cy="12" r="3"/>
+          <line x1="12" y1="3" x2="12" y2="7"/>
         </svg>
-        Blume Network
+        Blume Radar
       </div>
-      <span class="topbar__badge">LP Diligence</span>
+      <span class="topbar__badge">India &amp; Cross-Border</span>
+
+      <div class="view-tabs" id="viewTabs">
+        <button class="view-tab active" data-view="pipeline">Pipeline</button>
+        <button class="view-tab" data-view="watchlist" id="tabWatchlist">Watchlist (0)</button>
+        <button class="view-tab" data-view="graph" id="tabGraph">Network Graph</button>
+      </div>
     </div>
 
-    <div class="topbar__actions" id="toolbarControls">
-      <div class="search-box" id="tourSearchTarget">
-        <svg class="search-box__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <input class="search-box__input" id="searchInput" type="text"
-               placeholder="Search nodes..." autocomplete="off" spellcheck="false" />
-      </div>
-
-      <div class="filter-toggles" id="filterToggles">
-        <button class="filter-btn active" data-type="person" title="Toggle people">
-          <span class="filter-btn__dot" style="background: var(--node-founder);"></span>
-          People
-        </button>
-        <button class="filter-btn active" data-type="company" title="Toggle companies">
-          <span class="filter-btn__dot" style="background: var(--node-company);"></span>
-          Companies
-        </button>
-        <button class="filter-btn active" data-type="school" title="Toggle schools">
-          <span class="filter-btn__dot" style="background: var(--node-school);"></span>
-          Schools
-        </button>
-      </div>
-
-      <span class="topbar__divider"></span>
-
-      <input type="file" id="csvFileInput" accept=".csv" style="display: none;" />
-      <button class="btn btn--ghost btn--sm" id="btnUploadCsv" title="Upload LinkedIn Connections.csv">Import CSV</button>
-      <button class="btn btn--ghost btn--sm" id="btnBookmarklet" title="1-click LinkedIn bookmarklet">Bookmarklet</button>
-      <button class="btn btn--ghost btn--sm" id="btnTour" title="Replay walkthrough tour">? Tour</button>
-      <button class="btn btn--ghost btn--sm" id="btnExportJson" title="Export diligence data as JSON">JSON</button>
-      <button class="btn btn--ghost btn--sm" id="btnExportPng" title="Export graph screenshot as PNG">PNG</button>
-      <button class="btn btn--ghost btn--sm" id="btnClear" title="Reset diligence graph">Clear</button>
-      <button class="btn btn--primary btn--sm" id="btnAdd">+ Add profile</button>
+    <div class="topbar__actions">
+      <button class="btn btn--ghost btn--sm" id="btnTour">? Tour</button>
+      <button class="btn btn--outline btn--sm" id="btnExportCsv">Export CSV</button>
+      <button class="btn btn--primary btn--sm" id="btnScanToday">
+        <span class="spinner" id="scanSpinner"></span>
+        Scan Today's Signals
+      </button>
     </div>
   </header>
 
-  <!-- ====== Split Workspace ====== -->
+  <!-- ====== Workspace ====== -->
   <div class="workspace">
 
-    <!-- Graph Canvas + Empty Launchpad -->
-    <main class="graph-container" id="graphContainer">
+    <!-- Main Pipeline / Watchlist Pane -->
+    <div class="main-pane" id="pipelinePane">
 
-      <!-- Notion-style 1-Go Empty Launchpad -->
-      <div class="empty-state" id="emptyState">
-        <div class="launchpad" id="tourLaunchpadTarget">
-          <div class="launchpad__eyebrow">Blume LP Warm-Intro &amp; Diligence Tool</div>
-          <h1 class="launchpad__title">Find founder paths in one go</h1>
-          <p class="launchpad__subtitle">
-            Paste a founder's LinkedIn URL or enter their Name + Company. Their schools and companies are matched automatically against your LP / Blume base network.
-          </p>
-
-          <div class="launchpad__card">
-            <div class="field-group">
-              <div class="field-label">
-                <span>Founder LinkedIn URL or Name + Company</span>
-                <span class="role-pill role-pill--founder">Founder</span>
-              </div>
-              <input
-                class="text-input"
-                id="founderQueryInput"
-                type="text"
-                placeholder="https://linkedin.com/in/username or &quot;Rohan Kapoor, FinStack&quot;"
-                autocomplete="off"
-                spellcheck="false"
-              />
-            </div>
-
-            <div class="base-network-bar">
-              <span class="base-network-bar__status" id="baseNetworkStatus">
-                Base network: none loaded (optional)
-              </span>
-              <div class="base-network-bar__links">
-                <button type="button" class="btn btn--ghost btn--sm" id="btnLaunchpadCsv">Upload Connections.csv</button>
-                <button type="button" class="btn btn--ghost btn--sm" id="btnLaunchpadLp">+ Add LP profile</button>
-              </div>
-            </div>
-
-            <div class="launchpad__error" id="launchpadError"></div>
-
-            <div class="launchpad__actions">
-              <button class="btn btn--outline btn--lg" id="btnLoadSample">
-                Load Blume Partners Directory
-              </button>
-              <button class="btn btn--primary btn--lg" id="btnAnalyzeFounder">
-                <span class="spinner" id="launchpadSpinner"></span>
-                Analyze founder
-              </button>
-            </div>
+      <div class="controls-bar" id="tourHuntBar">
+        <div class="hunt-row">
+          <div class="hunt-input-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-tertiary);">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              class="hunt-input"
+              id="huntInput"
+              type="text"
+              placeholder="Hunt a theme, sector, or founder signal (e.g. 'AI agents India', 'ex-Flipkart fintech', 'voice AI')..."
+              autocomplete="off"
+            />
           </div>
+          <button class="btn btn--primary" id="btnHunt">
+            <span class="spinner" id="huntSpinner"></span>
+            Hunt Theme
+          </button>
+        </div>
 
-          <div class="notion-callout">
-            <span>Tip:</span>
-            <div>
-              <strong>Best way to unlock warm intros:</strong> Upload your LinkedIn <code>Connections.csv</code> once, or load the Blume sample base network—then every founder lookup instantly highlights overlapping companies, schools, and contacts.
-            </div>
+        <div class="filters-row">
+          <div class="filter-selects">
+            <select class="filter-select" id="filterSource">
+              <option value="all">All Sources</option>
+              <option value="Inc42">Inc42</option>
+              <option value="YourStory">YourStory</option>
+              <option value="Show HN">Show HN</option>
+              <option value="GitHub">GitHub</option>
+              <option value="Product Hunt">Product Hunt</option>
+              <option value="AI Discovery">AI Discovery</option>
+            </select>
+
+            <select class="filter-select" id="filterStage">
+              <option value="all">All Stages</option>
+              <option value="Pre-seed">Pre-seed / Early</option>
+              <option value="Seed">Seed</option>
+              <option value="Series A">Series A</option>
+              <option value="Open Source">Open Source / Product</option>
+            </select>
+
+            <select class="filter-select" id="filterMinFit">
+              <option value="0">All Fit Scores</option>
+              <option value="70">70+ Blume Fit</option>
+              <option value="80">80+ High Fit</option>
+            </select>
           </div>
+          <div class="scan-meta" id="scanMeta">Ready to scan Indian startup &amp; builder feeds</div>
         </div>
       </div>
 
-      <!-- D3 Graph Canvas -->
+      <div class="table-scroll" id="tableScroll">
+        <table class="deal-table" id="dealTable">
+          <thead>
+            <tr>
+              <th>Startup / Product</th>
+              <th>Sector</th>
+              <th>Stage</th>
+              <th>Signal &amp; Traction</th>
+              <th>Blume Fit</th>
+              <th>Warm Intro</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="dealTableBody"></tbody>
+        </table>
+        <div class="state-banner" id="tableStatus" style="display: none;"></div>
+      </div>
+
+    </div>
+
+    <!-- Network Graph Pane -->
+    <div class="graph-pane hidden" id="graphPane">
       <svg id="graphSvg"></svg>
-
-      <!-- Hover Tooltip -->
       <div class="graph-tooltip" id="tooltip"></div>
-
-      <!-- Legend -->
-      <div class="legend" id="legend" style="display: none;">
-        <div class="legend__item">
-          <span class="legend__dot" style="background: var(--node-lp);"></span> LP
-        </div>
-        <div class="legend__item">
-          <span class="legend__dot" style="background: var(--node-founder);"></span> Founder
-        </div>
-        <div class="legend__item">
-          <span class="legend__dot" style="background: var(--node-contact);"></span> Contact
-        </div>
-        <div class="legend__item">
-          <span class="legend__dot" style="background: var(--node-company);"></span> Company
-        </div>
-        <div class="legend__item">
-          <span class="legend__dot" style="background: var(--node-school);"></span> School
-        </div>
-        <div class="legend__item">
-          <span class="legend__ring"></span> Overlap
-        </div>
+      <div class="legend">
+        <div class="legend__item"><span class="legend__dot" style="background: #2383e2;"></span> Startup</div>
+        <div class="legend__item"><span class="legend__dot" style="background: #37352f;"></span> Founder</div>
+        <div class="legend__item"><span class="legend__dot" style="background: #6940a5;"></span> Blume Partner</div>
+        <div class="legend__item"><span class="legend__dot" style="background: #d9730d;"></span> School / Ex-Company</div>
+        <div class="legend__item"><span class="legend__dot" style="background: transparent; border: 2px solid #e03e3e;"></span> Warm Overlap</div>
       </div>
+    </div>
 
-    </main>
-
-    <!-- Compact Diligence Summary & Overlap Tab Sidebar -->
-    <aside class="sidebar hidden" id="sidebar">
-      <div class="sidebar__tabs">
-        <button class="sidebar__tab active" id="tabOverlaps" data-tab="overlaps">
-          Overlaps (0)
-        </button>
-        <button class="sidebar__tab" id="tabDetails" data-tab="details">
-          Node &amp; Timeline
-        </button>
+    <!-- Side Drawer: AI Thesis Memo & Founder Pedigree -->
+    <aside class="drawer hidden" id="drawer">
+      <div class="drawer__header">
+        <span class="drawer__title">AI Thesis &amp; Diligence Memo</span>
+        <button class="btn btn--ghost btn--sm" id="btnCloseDrawer">Close</button>
       </div>
-      <div class="sidebar__content" id="sidebarContent"></div>
+      <div class="drawer__body" id="drawerBody"></div>
     </aside>
 
   </div>
 </div>
 
-<!-- ====== Modal: Add Profile / Fallback Text Paste ====== -->
-<div class="modal-backdrop" id="modal">
-  <div class="modal">
-    <div class="modal__title" id="modalTitle">Add Profile to Diligence Graph</div>
-    <div class="modal__description" id="modalDesc">
-      Paste a LinkedIn URL or enter Name + Company (e.g. "Priya Nair, Razorpay").
-    </div>
-
-    <div class="role-selector" id="roleSelector">
-      <button type="button" class="role-option" data-role="lp">LP (Yourself)</button>
-      <button type="button" class="role-option active" data-role="founder">Founder</button>
-      <button type="button" class="role-option" data-role="contact">Other Contact</button>
-    </div>
-
-    <input
-      class="text-input"
-      id="inputUrl"
-      type="text"
-      placeholder="https://linkedin.com/in/username or &quot;Name, Company&quot;"
-      autocomplete="off"
-      spellcheck="false"
-    />
-
-    <div class="paste-fallback" id="pasteFallback">
-      <div class="paste-fallback__hint" id="pasteFallbackHint">
-        Could not retrieve full career history automatically. Open the profile in LinkedIn, copy the Experience &amp; Education sections, and paste below.
-      </div>
-      <textarea
-        class="text-area"
-        id="inputRawText"
-        placeholder="Paste LinkedIn Experience & Education text here..."
-      ></textarea>
-    </div>
-
-    <div class="modal__error" id="modalError"></div>
-
-    <div class="modal__footer">
-      <button class="btn btn--ghost" id="btnCancel">Cancel</button>
-      <button class="btn btn--primary" id="btnSubmit">
-        <span class="spinner" id="spinner"></span>
-        Add to graph
-      </button>
-    </div>
-  </div>
-</div>
-
-<!-- ====== Modal: 1-Click LinkedIn Bookmarklet ====== -->
-<div class="modal-backdrop" id="bookmarkletModal">
-  <div class="modal">
-    <div class="modal__title">1-Click LinkedIn Bookmarklet</div>
-    <div class="modal__description">
-      Drag the button below to your browser's bookmarks bar. When viewing a founder's LinkedIn profile, click it to send their Experience, Education, and Mutual Connections to Blume Network. (Note: some browsers restrict bookmarklets via LinkedIn CSP; if blocked, use <strong>Import CSV</strong> or Name + Company lookup.)
-    </div>
-    <div style="padding: 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); text-align: center; margin-bottom: 12px;">
-      <a id="bookmarkletLink" href="#" class="btn btn--primary btn--lg" style="text-decoration: none;" onclick="event.preventDefault(); alert('Drag this button to your bookmarks bar!');">
-        Send to Blume Network
-      </a>
-    </div>
-    <div class="modal__footer">
-      <button class="btn btn--ghost" id="btnCloseBookmarklet">Close</button>
-    </div>
-  </div>
-</div>
-
-<!-- ====== Interactive Spotlight Tour Overlay ====== -->
+<!-- ====== Interactive Spotlight Tour ====== -->
 <div class="tour-overlay" id="tourOverlay">
   <div class="tour-spotlight" id="tourSpotlight"></div>
   <div class="tour-popover" id="tourPopover">
     <div class="tour-popover__step" id="tourStepLabel">Step 1 of 4</div>
     <div class="tour-popover__title" id="tourTitle">Title</div>
-    <div class="tour-popover__body" id="tourBody">Description</div>
+    <div class="tour-popover__body" id="tourBody">Body</div>
     <div class="tour-popover__footer">
-      <button class="btn btn--ghost btn--sm" id="tourSkip">Skip tour</button>
-      <div class="tour-popover__nav">
+      <button class="btn btn--ghost btn--sm" id="tourSkip">Skip</button>
+      <div style="display: flex; gap: 6px;">
         <button class="btn btn--outline btn--sm" id="tourPrev">Back</button>
         <button class="btn btn--primary btn--sm" id="tourNext">Next</button>
       </div>
