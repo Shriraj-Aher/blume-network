@@ -472,6 +472,37 @@ async def _fetch_public_web_snippets(query: str) -> tuple[str, list[dict]]:
     except Exception as exc:
         logger.warning("DuckDuckGo snippet fetch failed: %s", exc)
 
+    # Also query Wikipedia's free public API (never blocks Vercel/AWS IPs)
+    if not snippets:
+        try:
+            clean_name = query.split(",")[0].strip()
+            if "linkedin.com/in/" in clean_name.lower():
+                clean_name = clean_name.rstrip("/").split("/")[-1].split("?")[0].replace("-", " ")
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                w_resp = await client.get(
+                    "https://en.wikipedia.org/w/api.php",
+                    params={
+                        "action": "query",
+                        "list": "search",
+                        "srsearch": clean_name,
+                        "format": "json",
+                        "srlimit": 3,
+                    },
+                    headers={"User-Agent": "BlumeNetwork/1.0"},
+                )
+            if w_resp.status_code == 200:
+                for item in w_resp.json().get("query", {}).get("search", []):
+                    title = item.get("title", "")
+                    raw_snip = re.sub(r"<[^>]+>", "", item.get("snippet", ""))
+                    if title or raw_snip:
+                        snippets.append(f"- Wikipedia ({title}): {raw_snip}")
+                        sources.append({
+                            "title": f"Wikipedia: {title}",
+                            "url": f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}",
+                        })
+        except Exception as exc:
+            logger.warning("Wikipedia search failed: %s", exc)
+
     return "\n".join(snippets), sources
 
 
@@ -640,6 +671,37 @@ async def _fetch_public_web_snippets(query: str) -> tuple[str, list[dict]]:
                     sources.append({"title": title or href, "url": href})
     except Exception as exc:
         logger.warning("DuckDuckGo snippet fetch failed: %s", exc)
+
+    # Also query Wikipedia's free public API (never blocks Vercel/AWS IPs)
+    if not snippets:
+        try:
+            clean_name = query.split(",")[0].strip()
+            if "linkedin.com/in/" in clean_name.lower():
+                clean_name = clean_name.rstrip("/").split("/")[-1].split("?")[0].replace("-", " ")
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                w_resp = await client.get(
+                    "https://en.wikipedia.org/w/api.php",
+                    params={
+                        "action": "query",
+                        "list": "search",
+                        "srsearch": clean_name,
+                        "format": "json",
+                        "srlimit": 3,
+                    },
+                    headers={"User-Agent": "BlumeNetwork/1.0"},
+                )
+            if w_resp.status_code == 200:
+                for item in w_resp.json().get("query", {}).get("search", []):
+                    title = item.get("title", "")
+                    raw_snip = re.sub(r"<[^>]+>", "", item.get("snippet", ""))
+                    if title or raw_snip:
+                        snippets.append(f"- Wikipedia ({title}): {raw_snip}")
+                        sources.append({
+                            "title": f"Wikipedia: {title}",
+                            "url": f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}",
+                        })
+        except Exception as exc:
+            logger.warning("Wikipedia search failed: %s", exc)
 
     return "\n".join(snippets), sources
 
@@ -1221,7 +1283,14 @@ async def extract_profile(
     # 5. Free Public Web Search + Groq / OpenRouter AI fallback
     if clean_input and (groq_key or openrouter_key):
         snippets, sources = await _fetch_public_web_snippets(clean_input)
-        prompt_text = f"Query: {clean_input}\n\nPublic Web Results:\n{snippets}" if snippets else clean_input
+        if snippets:
+            prompt_text = f"Query: {clean_input}\n\nPublic Web Results:\n{snippets}"
+        else:
+            prompt_text = (
+                f"Query: {clean_input}\n\n"
+                "No live web snippets were returned. If this is a well-known public founder or investor, "
+                "provide their known public education (schools/colleges) and work history (companies/titles)."
+            )
         if groq_key:
             profile, err = await _extract_with_openai_compat(
                 prompt_text,
