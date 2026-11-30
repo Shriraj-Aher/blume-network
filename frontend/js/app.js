@@ -6,7 +6,7 @@
   "use strict";
 
   const WATCHLIST_KEY = "blume_radar_watchlist_v1";
-  const TOUR_KEY = "blume_radar_tour_v1";
+  const TOUR_KEY = "blume_radar_tour_v2";
 
   // ---- DOM ----
   const viewTabs      = document.getElementById("viewTabs");
@@ -34,8 +34,9 @@
   const btnTour       = document.getElementById("btnTour");
 
   // Tour
-  const tourOverlay   = document.getElementById("tourOverlay");
-  const tourSpotlight = document.getElementById("tourSpotlight");
+  const tourOverlay     = document.getElementById("tourOverlay");
+  const tourBackdropDim = document.getElementById("tourBackdropDim");
+  const tourSpotlight   = document.getElementById("tourSpotlight");
   const tourPopover   = document.getElementById("tourPopover");
   const tourStepLabel = document.getElementById("tourStepLabel");
   const tourTitle     = document.getElementById("tourTitle");
@@ -419,24 +420,39 @@
   // ---- Spotlight Tour ----
   const TOUR = [
     {
+      target: () => null,
+      stepLabel: "Welcome to Blume Radar",
+      title: "Discover Early-Stage Indian & Cross-Border Startups",
+      body: "Blume Radar is an AI deal-sourcing tool for Blume Ventures. Every time you open it, it scans Indian startup news (Inc42, YourStory, Google News), IIT/IISc research labs (arXiv & incubators), GitHub, Show HN, and Product Hunt to surface Pre-seed & Seed founders, score Blume fit, and detect warm intro paths via Blume Partners.",
+      nextLabel: "Take Quick Tour",
+    },
+    {
       target: () => document.getElementById("tourHuntBar"),
-      title: "1. Hunt Any Theme or Scan Live Feeds",
-      body: "Scan Inc42, YourStory, Product Hunt, Hacker News, and GitHub for Indian & cross-border launches—or type any investment thesis like 'AI agents India' to hunt specific startups.",
+      stepLabel: "Step 1 of 4",
+      title: "Hunt Any Theme or Click a Blume Sector",
+      body: "Click a quick chip like DeepTech & EV, IIT & Lab Spinouts, or Consumer Brands / D2C—or type any thesis prompt into the search bar and click Hunt Theme.",
+      nextLabel: "Next",
     },
     {
       target: () => document.getElementById("dealTable"),
-      title: "2. Blume Fit Scoring",
-      body: "Every startup is scored 0-100 prioritizing Pre-seed / Seed stage, India relevance, and traction velocity—filtering out late-stage Series B+ noise.",
+      stepLabel: "Step 2 of 4",
+      title: "Blume Fit Score & Portfolio Conflict Check",
+      body: "Startups are scored 0-100 prioritizing Pre-seed/Seed stage and traction velocity while penalizing late-stage Series B+ companies. Existing or adjacent Blume portfolio matches are flagged automatically.",
+      nextLabel: "Next",
     },
     {
       target: () => document.getElementById("tabWatchlist"),
-      title: "3. Save Deals & Deep Diligence Memos",
-      body: "Click any row to open the AI Thesis Memo, auto-matched Blume Partner warm intros, and founder diligence questions. Save top picks to your Watchlist.",
+      stepLabel: "Step 3 of 4",
+      title: "AI Thesis Memo, Evidence & Watchlist",
+      body: "Click any startup row to open the side drawer with its verified source quote, Blume Partner warm-intro paths, and live Deep Verify diligence questions. Click Save to keep deals in your Watchlist.",
+      nextLabel: "Next",
     },
     {
       target: () => document.getElementById("tabGraph"),
-      title: "4. Explore the Network Graph",
-      body: "Switch to Network Graph to visualize how discovered startups and founders overlap with Blume Partners' schools and past companies.",
+      stepLabel: "Step 4 of 4",
+      title: "Explore the Network Graph",
+      body: "Switch to Network Graph to visually map how discovered startups and founders connect to Blume Partners through shared schools and past companies.",
+      nextLabel: "Done",
     },
   ];
 
@@ -454,13 +470,23 @@
   function renderTour() {
     const step = TOUR[tourIndex];
     const el = step.target();
-    tourStepLabel.textContent = `Step ${tourIndex + 1} of ${TOUR.length}`;
+    tourStepLabel.textContent = step.stepLabel;
     tourTitle.textContent = step.title;
     tourBody.textContent = step.body;
     tourPrev.style.display = tourIndex === 0 ? "none" : "inline-flex";
-    tourNext.textContent = tourIndex === TOUR.length - 1 ? "Done" : "Next";
+    tourNext.textContent = step.nextLabel;
 
-    if (!el) return;
+    if (!el) {
+      tourSpotlight.style.display = "none";
+      tourBackdropDim.style.display = "block";
+      tourPopover.classList.add("tour-popover--welcome");
+      return;
+    }
+
+    tourPopover.classList.remove("tour-popover--welcome");
+    tourBackdropDim.style.display = "none";
+    tourSpotlight.style.display = "block";
+
     const r = el.getBoundingClientRect();
     const pad = 6;
     tourSpotlight.style.top = `${Math.max(4, r.top - pad)}px`;
@@ -470,11 +496,15 @@
 
     let top = r.bottom + 12;
     let left = r.left;
-    if (top + 190 > window.innerHeight - 12) top = Math.max(12, r.top - 195);
-    if (left + 320 > window.innerWidth - 12) left = Math.max(12, window.innerWidth - 332);
+    if (top + 210 > window.innerHeight - 12) top = Math.max(12, r.top - 215);
+    if (left + 340 > window.innerWidth - 12) left = Math.max(12, window.innerWidth - 352);
     tourPopover.style.top = `${top}px`;
     tourPopover.style.left = `${Math.max(12, left)}px`;
   }
+
+  window.addEventListener("resize", () => {
+    if (tourOverlay.classList.contains("active")) renderTour();
+  });
 
   btnTour.addEventListener("click", startTour);
   tourSkip.addEventListener("click", endTour);

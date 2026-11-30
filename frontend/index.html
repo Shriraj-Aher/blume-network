@@ -162,16 +162,17 @@
 
 <!-- ====== Interactive Spotlight Tour ====== -->
 <div class="tour-overlay" id="tourOverlay">
+  <div class="tour-backdrop-dim" id="tourBackdropDim"></div>
   <div class="tour-spotlight" id="tourSpotlight"></div>
   <div class="tour-popover" id="tourPopover">
-    <div class="tour-popover__step" id="tourStepLabel">Step 1 of 4</div>
+    <div class="tour-popover__step" id="tourStepLabel">Welcome</div>
     <div class="tour-popover__title" id="tourTitle">Title</div>
     <div class="tour-popover__body" id="tourBody">Body</div>
     <div class="tour-popover__footer">
-      <button class="btn btn--ghost btn--sm" id="tourSkip">Skip</button>
+      <button class="btn btn--ghost btn--sm" id="tourSkip">Skip tour</button>
       <div style="display: flex; gap: 6px;">
         <button class="btn btn--outline btn--sm" id="tourPrev">Back</button>
-        <button class="btn btn--primary btn--sm" id="tourNext">Next</button>
+        <button class="btn btn--primary btn--sm" id="tourNext">Start Tour</button>
       </div>
     </div>
   </div>

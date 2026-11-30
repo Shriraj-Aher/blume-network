@@ -615,13 +615,28 @@ html, body {
 
 .tour-popover {
   position: fixed;
-  width: 320px;
+  width: 340px;
   background: var(--bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  padding: 16px;
+  padding: 18px;
   z-index: 202;
+}
+
+.tour-popover--welcome {
+  width: 440px;
+  max-width: calc(100vw - 24px);
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%);
+}
+
+.tour-backdrop-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 15, 15, 0.45);
+  z-index: 200;
 }
 
 .tour-popover__step { font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
